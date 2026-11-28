@@ -110,6 +110,7 @@ const NICHE_OPTIONS = [
   { slug: "finance",          name: "Finance & Microfinance" },
   { slug: "internal_copilot", name: "Internal Copilot" },
   { slug: "home_services",    name: "Home & Property Services" },
+  { slug: "automotive",       name: "Automotive & Mobility" },
 ];
 
 const formatLabel = (val: string) =>

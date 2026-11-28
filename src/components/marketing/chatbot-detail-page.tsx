@@ -37,6 +37,7 @@ const TEMPLATE_ENUM: Record<string, string> = {
   "hotel-chatbot": "hotel",
   "auto-dealership-chatbot": "auto_dealership",
   "home-services-chatbot": "home_services",
+  "car-rental-chatbot": "car_rental",
 };
 
 interface ChatbotModule {

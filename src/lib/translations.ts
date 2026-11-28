@@ -150,6 +150,7 @@ const t = {
   industries_finance: { en: "Finance", ar: "المالية" },
   industries_internal_copilot: { en: "Internal Tools", ar: "الأدوات الداخلية" },
   industries_home_services: { en: "Home & Property Services", ar: "الخدمات المنزلية وصيانة العقارات" },
+  industries_automotive: { en: "Automotive & Mobility", ar: "السيارات والتنقل" },
 
   // Industry descriptions
   desc_content_social: {
@@ -199,6 +200,10 @@ const t = {
   desc_internal_copilot: {
     en: "AI copilots that support your internal teams and customer service.",
     ar: "مساعدون ذكاء اصطناعي يدعمون فرقك الداخلية وخدمة العملاء.",
+  },
+  desc_automotive: {
+    en: "Answer every car, rental, finance and booking question — day or night, on every channel.",
+    ar: "رد على كل سؤال عن السيارات والإيجار والتمويل والحجز — ليل ونهار، على كل القنوات.",
   },
   desc_home_services: {
     en: "Answer every price, area and booking question while your team is out on jobs.",

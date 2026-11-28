@@ -90,6 +90,15 @@ const PROFILES: Record<string, Partial<ChatbotTemplateProfile>> = {
     bookingLabel: "Service booking link",
     bookingHelp: "If a customer wants to book a job, the bot shares this link.",
   },
+  car_rental: {
+    business: "rental company",
+    facilitiesLabel: "Cars & services",
+    onlineOnly: { title: "Delivery & collection only", hint: "No rental counter here — cars are delivered to customers and collected.", badge: "DELIVERY ONLY" },
+    areasLabel: "Delivery areas",
+    areasHint: 'Helps the bot answer "do you deliver to …?". Leave empty for an airport desk.',
+    bookingLabel: "Car booking link",
+    bookingHelp: "If a customer wants to book a car, the bot shares this link.",
+  },
 };
 
 // Clinics list the insurance plans each branch accepts (any country).
@@ -112,6 +121,7 @@ export const SERVICE_SLUG_TO_TEMPLATE: Record<string, string> = {
   "hotel-chatbot": "hotel",
   "auto-dealership-chatbot": "auto_dealership",
   "home-services-chatbot": "home_services",
+  "car-rental-chatbot": "car_rental",
 };
 
 export const CHATBOT_TEMPLATE_META: Record<string, { emoji: string; name: string }> = {
@@ -123,5 +133,6 @@ export const CHATBOT_TEMPLATE_META: Record<string, { emoji: string; name: string
   hotel: { emoji: "🏨", name: "Hotel / Travel" },
   auto_dealership: { emoji: "🚗", name: "Auto Dealership" },
   home_services: { emoji: "🛠️", name: "Home Services" },
+  car_rental: { emoji: "🚙", name: "Car Rental" },
   custom: { emoji: "✨", name: "Custom" },
 };
