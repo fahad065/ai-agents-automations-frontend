@@ -99,6 +99,16 @@ const PROFILES: Record<string, Partial<ChatbotTemplateProfile>> = {
     bookingLabel: "Car booking link",
     bookingHelp: "If a customer wants to book a car, the bot shares this link.",
   },
+  pet_care: {
+    business: "clinic",
+    facilitiesLabel: "Services (vet, grooming, boarding…)",
+    insurance: true,
+    onlineOnly: { title: "Mobile vet / home visits only", hint: "No clinic here — your team visits pets at home.", badge: "HOME VISITS" },
+    areasLabel: "Areas covered",
+    areasHint: 'Helps the bot answer "do you come to …?" for home visits and pet taxi. List districts or postcodes.',
+    bookingLabel: "Appointment booking link",
+    bookingHelp: "If a pet owner wants a vet, grooming or boarding booking, the bot shares this link.",
+  },
 };
 
 // Clinics list the insurance plans each branch accepts (any country).
@@ -122,6 +132,7 @@ export const SERVICE_SLUG_TO_TEMPLATE: Record<string, string> = {
   "auto-dealership-chatbot": "auto_dealership",
   "home-services-chatbot": "home_services",
   "car-rental-chatbot": "car_rental",
+  "pet-care-chatbot": "pet_care",
 };
 
 export const CHATBOT_TEMPLATE_META: Record<string, { emoji: string; name: string }> = {
@@ -134,5 +145,6 @@ export const CHATBOT_TEMPLATE_META: Record<string, { emoji: string; name: string
   auto_dealership: { emoji: "🚗", name: "Auto Dealership" },
   home_services: { emoji: "🛠️", name: "Home Services" },
   car_rental: { emoji: "🚙", name: "Car Rental" },
+  pet_care: { emoji: "🐾", name: "Pet Care / Vet" },
   custom: { emoji: "✨", name: "Custom" },
 };

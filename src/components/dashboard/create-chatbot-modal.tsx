@@ -31,6 +31,7 @@ export const TEMPLATES: { key: string; emoji: string; name: string }[] = [
   { key: "auto_dealership", emoji: "🚗", name: "Auto Dealership" },
   { key: "home_services", emoji: "🛠️", name: "Home Services" },
   { key: "car_rental", emoji: "🚙", name: "Car Rental" },
+  { key: "pet_care", emoji: "🐾", name: "Pet Care / Vet" },
 ];
 
 // ── Create Chatbot Modal ────────────────────────────────────────

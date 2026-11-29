@@ -111,6 +111,7 @@ const NICHE_OPTIONS = [
   { slug: "internal_copilot", name: "Internal Copilot" },
   { slug: "home_services",    name: "Home & Property Services" },
   { slug: "automotive",       name: "Automotive & Mobility" },
+  { slug: "pet_care",         name: "Pet Care & Veterinary" },
 ];
 
 const formatLabel = (val: string) =>
