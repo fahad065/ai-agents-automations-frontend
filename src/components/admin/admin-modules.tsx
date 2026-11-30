@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { toServiceViews, toServicePayload, serviceStatusLabel } from "@/lib/service-view";
 import { UploadButton, type UploadedFile } from "@/components/ui/upload-button";
 import { MediaPreview } from "@/components/ui/media-preview";
+import { webPhoto } from "@/lib/web-photo";
 
 interface HeroStat { label: string; value: string; label_ar?: string; value_ar?: string; }
 interface Feature { title: string; description: string; icon: string; title_ar?: string; description_ar?: string; }
@@ -78,6 +79,7 @@ interface Module {
   pricingTiers?: PricingTier[];
   demoVideoUrl: string;
   brochureUrl?: string;
+  thumbnailUrl?: string;
   createdAt: string;
 }
 
@@ -114,6 +116,35 @@ const NICHE_OPTIONS = [
   { slug: "pet_care",         name: "Pet Care & Veterinary" },
 ];
 
+// The three files on a service. Each has its own upload purpose: the backend
+// puts it in services/<slug>/videos/, images/ or files/ and accepts every
+// format of that kind.
+type MediaFieldKey = "demoVideoUrl" | "thumbnailUrl" | "brochureUrl";
+const MEDIA_FIELDS: Record<MediaFieldKey, {
+  label: string; hint: string; noun: string; testId: string; purpose: string; accept: string; limits: string;
+  prepare?: (file: File) => Promise<File | null>;
+}> = {
+  demoVideoUrl: {
+    label: "How-it-works video", hint: "plays in a pop-up when visitors click Watch demo", noun: "Video",
+    testId: "service-video-input", purpose: "service-video",
+    accept: "video/*,.mp4,.mov,.m4v,.webm,.ogv,.mkv,.avi,.3gp,.mpg,.mpeg,.wmv,.flv",
+    limits: "Any video format, up to 2 GB. MP4 plays in every browser.",
+  },
+  thumbnailUrl: {
+    label: "Thumbnail", hint: "the picture for this service", noun: "Thumbnail",
+    testId: "service-thumbnail-input", purpose: "service-thumbnail",
+    accept: "image/*,.heic,.heif,.tif,.tiff",
+    limits: "Any photo format (JPG, PNG, WebP, AVIF, GIF, BMP, iPhone HEIC, TIFF…), up to 25 MB.",
+    prepare: webPhoto,
+  },
+  brochureUrl: {
+    label: "Brochure", hint: "shows a Download brochure button next to Watch demo", noun: "Brochure",
+    testId: "service-brochure-input", purpose: "service-brochure",
+    accept: "application/pdf,image/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.odt,.odp,.ods,.rtf,.csv,.txt,.zip",
+    limits: "PDF, Word, PowerPoint, Excel, OpenDocument, RTF, CSV, TXT or ZIP up to 200 MB, or an image.",
+  },
+};
+
 const formatLabel = (val: string) =>
   val.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
 
@@ -127,7 +158,7 @@ const emptyForm = {
   capabilities: "", requiredApiKeys: [] as string[],
   status: "coming_soon", sortOrder: 1,
   platforms: "",
-  demoVideoUrl: "", brochureUrl: "",
+  demoVideoUrl: "", brochureUrl: "", thumbnailUrl: "",
   heroStats: "", featureCards: "", howItWorks: "",
   faq: "", testimonials: "",
   pricingMonthly: "", pricingAnnual: "", pricingFeatures: "",
@@ -216,7 +247,7 @@ export function AdminModules() {
   const [saving, setSaving] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Module | null>(null);
-  const [removeField, setRemoveField] = useState<"demoVideoUrl" | "brochureUrl" | null>(null);
+  const [removeField, setRemoveField] = useState<MediaFieldKey | null>(null);
   const [activeTab, setActiveTab] = useState<typeof TABS[number]>("basic");
   const [search, setSearch] = useState("");
   const [filterType, setFilterType] = useState("");
@@ -269,6 +300,7 @@ export function AdminModules() {
       components: (m.components || []).join("\n"),
       demoVideoUrl: m.demoVideoUrl || "",
       brochureUrl: m.brochureUrl || "",
+      thumbnailUrl: m.thumbnailUrl || "",
       heroStats: m.heroStats?.length
         ? m.heroStats.map(s => `${s.label}|${s.value}`).join("\n") : "",
       featureCards: m.featureCards?.length
@@ -341,17 +373,18 @@ export function AdminModules() {
       };
     });
 
-  // An uploaded demo video / brochure: fill the field and, when editing an
-  // existing service, save that one field straight away (the backend deletes
-  // the file it replaces). A new service saves it with "Create service".
-  const MEDIA_ACCEPT = "video/*,audio/*,image/*,application/pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.txt,.zip,.mkv,.mov,.m4a";
-  const onMediaUploaded = async (field: "demoVideoUrl" | "brochureUrl", f: UploadedFile) => {
+  // An uploaded how-it-works video / thumbnail / brochure: fill the field and,
+  // when editing an existing service, save that one field straight away (the
+  // backend deletes the file it replaces). A new service saves it with
+  // "Create service". Each field has its own upload purpose, which decides the
+  // folder (videos/, images/, files/) and the formats accepted.
+  const onMediaUploaded = async (field: MediaFieldKey, f: UploadedFile) => {
     if (!f.url) return;
     setForm(prev => ({ ...prev, [field]: f.url! }));
     if (!editingId) return;
     try {
       await api.patch(`/services/${editingId}`, { [`content.${field}`]: f.url });
-      toast.success(field === "demoVideoUrl" ? "Video saved on the service" : "File saved on the service");
+      toast.success(`${MEDIA_FIELDS[field].noun} saved on the service`);
       fetchModules();
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
@@ -361,12 +394,12 @@ export function AdminModules() {
 
   // Removing the file: clear the field and, on an existing service, save at
   // once (the backend deletes the old file from storage if it's ours).
-  const onMediaRemoved = async (field: "demoVideoUrl" | "brochureUrl") => {
+  const onMediaRemoved = async (field: MediaFieldKey) => {
     setForm(prev => ({ ...prev, [field]: "" }));
     if (!editingId) return;
     try {
       await api.patch(`/services/${editingId}`, { [`content.${field}`]: "" });
-      toast.success(field === "demoVideoUrl" ? "Video removed" : "Brochure removed");
+      toast.success(`${MEDIA_FIELDS[field].noun} removed`);
       fetchModules();
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
@@ -374,8 +407,9 @@ export function AdminModules() {
     }
   };
 
-  const mediaField = (field: "demoVideoUrl" | "brochureUrl", label: string, hint: string, testId: string) => {
-    const url = form[field];
+  const mediaField = (field: MediaFieldKey) => {
+    const { label, hint, testId, purpose, accept, limits, prepare } = MEDIA_FIELDS[field];
+    const url = form[field] || "";
     const noSlug = !form.slug.trim();
     return (
       <div className="col-span-full mb-3.5" data-testid={`${testId}-field`}>
@@ -385,9 +419,10 @@ export function AdminModules() {
             <MediaPreview url={url} />
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
               <UploadButton
-                purpose="service-media"
+                purpose={purpose}
                 details={{ serviceId: form.slug.trim() || undefined }}
-                accept={MEDIA_ACCEPT}
+                accept={accept}
+                prepare={prepare}
                 label="Replace"
                 disabled={noSlug}
                 onUploaded={(f) => onMediaUploaded(field, f)}
@@ -406,16 +441,17 @@ export function AdminModules() {
         ) : (
           <div className="flex flex-wrap items-center gap-3 rounded-md border border-dashed p-3">
             <UploadButton
-              purpose="service-media"
+              purpose={purpose}
               details={{ serviceId: form.slug.trim() || undefined }}
-              accept={MEDIA_ACCEPT}
+              accept={accept}
+              prepare={prepare}
               label="Upload"
               disabled={noSlug}
               onUploaded={(f) => onMediaUploaded(field, f)}
               testId={testId}
             />
             <span className="text-[11px] text-muted-foreground">
-              {noSlug ? "Fill in the slug first — it names the folder." : "Video up to 2 GB, documents up to 200 MB. MP4 plays in every browser."}
+              {noSlug ? "Fill in the slug first — it names the folder." : limits}
             </span>
           </div>
         )}
@@ -447,6 +483,7 @@ export function AdminModules() {
         sortOrder: Number(form.sortOrder),
         demoVideoUrl: form.demoVideoUrl.trim(),
         brochureUrl: form.brochureUrl.trim(),
+        thumbnailUrl: form.thumbnailUrl.trim(),
         capabilities: form.capabilities.split(",").map(c => c.trim()).filter(Boolean),
         platforms: form.platforms.split(",").map(p => p.trim()).filter(Boolean),
         requiredApiKeys: form.type === "chatbot" ? [] : form.requiredApiKeys,
@@ -692,8 +729,9 @@ export function AdminModules() {
                   {fieldLabel("Platforms", "comma separated")}
                   <Input value={form.platforms} onChange={e => setForm(f => ({ ...f, platforms: e.target.value }))} placeholder={ph.platforms} />
                 </div>
-                {mediaField("demoVideoUrl", "Demo / how-it-works video", "plays in a pop-up when visitors click Watch demo", "service-video-input")}
-                {mediaField("brochureUrl", "Brochure", "shows a Download brochure button next to Watch demo", "service-brochure-input")}
+                {mediaField("demoVideoUrl")}
+                {mediaField("thumbnailUrl")}
+                {mediaField("brochureUrl")}
                 <div className="mb-3.5">
                   {fieldLabel("Status", "inactive = hidden from the public catalog")}
                   <Combobox
@@ -1157,7 +1195,7 @@ export function AdminModules() {
       <AlertDialog open={!!removeField} onOpenChange={(open) => !open && setRemoveField(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{removeField === "demoVideoUrl" ? "Remove the demo video?" : "Remove the brochure?"}</AlertDialogTitle>
+            <AlertDialogTitle>{removeField ? `Remove the ${MEDIA_FIELDS[removeField].noun.toLowerCase()}?` : ""}</AlertDialogTitle>
             <AlertDialogDescription>
               {editingId
                 ? "It disappears from the service page now, and a file you uploaded is deleted from storage. This can't be undone."

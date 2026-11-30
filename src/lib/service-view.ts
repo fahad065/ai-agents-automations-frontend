@@ -33,7 +33,7 @@ export function serviceStatusLabel(status: string | undefined, isAr = false): st
 // POST/PATCH /services expects. Mirrors the backend's SERVICE_FIELD_GROUPS.
 const GROUPS: Record<string, string[]> = {
   content: ["tagline", "tagline_ar", "description", "description_ar", "capabilities", "capabilities_ar",
-    "heroStats", "featureCards", "howItWorks", "faq", "demoVideoUrl", "brochureUrl"],
+    "heroStats", "featureCards", "howItWorks", "faq", "demoVideoUrl", "brochureUrl", "thumbnailUrl"],
   seo: ["metaTitle", "metaTitle_ar", "metaDescription", "metaDescription_ar"],
   display: ["icon", "color", "sortOrder", "platforms"],
   pipeline: ["pipelineType", "pipelineCategory", "components", "requiredApiKeys", "defaultConfig"],

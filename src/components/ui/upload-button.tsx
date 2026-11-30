@@ -29,6 +29,9 @@ const TYPE_BY_EXT: Record<string, string> = {
   ppt: "application/vnd.ms-powerpoint", pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   xls: "application/vnd.ms-excel", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   csv: "text/csv", txt: "text/plain", zip: "application/zip",
+  "3gp": "video/3gpp", mpg: "video/mpeg", mpeg: "video/mpeg", wmv: "video/x-ms-wmv", flv: "video/x-flv",
+  rtf: "application/rtf", odt: "application/vnd.oasis.opendocument.text", odp: "application/vnd.oasis.opendocument.presentation",
+  ods: "application/vnd.oasis.opendocument.spreadsheet",
 };
 export function fileContentType(file: File): string {
   if (file.type && file.type !== "application/octet-stream") return file.type;
@@ -56,6 +59,7 @@ export function UploadButton({
   onUploaded,
   disabled,
   testId,
+  prepare,
 }: {
   purpose: string;
   details?: Record<string, string | undefined>;
@@ -64,13 +68,20 @@ export function UploadButton({
   onUploaded: (file: UploadedFile) => void | Promise<void>;
   disabled?: boolean;
   testId?: string;
+  /** Optional step before upload (e.g. convert an iPhone HEIC photo to JPG). Return null to refuse the file. */
+  prepare?: (file: File) => Promise<File | null>;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [pct, setPct] = useState(0);
 
-  async function upload(file: File | undefined) {
-    if (!file) return;
+  async function upload(picked: File | undefined) {
+    if (!picked) return;
+    const file = prepare ? await prepare(picked) : picked;
+    if (!file) {
+      toast.error(`${picked.name} can't be opened in this browser — try JPG, PNG or WebP`);
+      return;
+    }
     setBusy(true);
     setPct(0);
     try {
