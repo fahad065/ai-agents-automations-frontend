@@ -12,10 +12,10 @@ export const metadata: Metadata = {
     template: "%s — LogicMate",
   },
   description:
-    "Deploy AI agents that automate your content, leads, and operations. YouTube automation, Instagram Reels, WhatsApp lead generation and more.",
+    "Deploy AI agents that automate your content, leads, and operations. Chatbots, AI agents and automations for businesses worldwide.",
   keywords: [
-    "AI automation", "AI agents", "YouTube automation",
-    "Instagram Reels AI", "content automation", "GCC automation",
+    "AI automation", "AI agents", "AI chatbots",
+    "business automation", "content automation", "GCC automation",
     "UAE AI platform", "LogicMate",
   ],
   authors: [{ name: "LogicMate" }],
@@ -76,7 +76,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               "@type": "SoftwareApplication",
               "name": "LogicMate",
               "url": "https://www.logicmate.io",
-              "description": "AI automation platform for YouTube, Instagram, WhatsApp and more.",
+              "description": "AI chatbots, agents and automations for businesses worldwide.",
               "applicationCategory": "BusinessApplication",
               "operatingSystem": "Web",
               "offers": {

@@ -2,26 +2,21 @@
 
 import { useState, useEffect, useRef } from "react";
 import { api } from "@/lib/api";
-import { CheckCircle2, XCircle, RefreshCw, ChevronRight, Terminal } from "lucide-react";
-import { FaYoutube } from "react-icons/fa";
+import { CheckCircle2, XCircle, RefreshCw, ChevronRight, Terminal, ExternalLink } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 interface RunStatus {
   status: string;
   currentStep?: number;
+  currentStepLabel?: string;
   totalSteps?: number;
   title?: string;
-  youtubeUrl?: string;
+  resultUrl?: string;
   errorMessage?: string;
   createdAt?: string;
 }
 
-const STEP_LABELS: Record<number, string> = {
-  1: "Researching topics", 2: "Writing script", 3: "Generating voiceover",
-  4: "Generating video clips", 5: "Assembling video", 6: "Generating thumbnail",
-  7: "Creating Shorts", 8: "Uploading to YouTube", 9: "Complete",
-};
 
 export function PipelineStatusWidget({ userModuleId, colors, onRunNow }: {
   userModuleId: string; colors: any; onRunNow: () => void;
@@ -68,8 +63,9 @@ export function PipelineStatusWidget({ userModuleId, colors, onRunNow }: {
   };
 
   const getLeft = (step: number) => {
-    const mins = Math.round((9 - step) * 2.5);
-    return mins <= 0 ? "almost done" : `~${mins} min left`;
+    if (!run?.totalSteps) return "";
+    const left = run.totalSteps - step;
+    return left <= 0 ? "almost done" : `${left} step${left === 1 ? "" : "s"} left`;
   };
 
   if (loading || !run || run.status === "no_runs") {
@@ -90,7 +86,7 @@ export function PipelineStatusWidget({ userModuleId, colors, onRunNow }: {
 
   if (run.status === "running" || run.status === "pending") {
     const step = run.currentStep || 1;
-    const pct = Math.round((step / (run.totalSteps || 9)) * 100);
+    const pct = run.totalSteps ? Math.min(100, Math.round((step / run.totalSteps) * 100)) : 50;
     return (
       <div style={{
         padding: "12px", borderRadius: "8px",
@@ -113,7 +109,7 @@ export function PipelineStatusWidget({ userModuleId, colors, onRunNow }: {
               LIVE
             </span>
             <span style={{ fontSize: "11px", color: "#f59e0b", fontWeight: 500 }}>
-              Step {step}/9 · {STEP_LABELS[step] || "Processing"}
+              Step {step}{run.totalSteps ? `/${run.totalSteps}` : ""} · {run.currentStepLabel || "Working"}
             </span>
           </div>
           <span style={{ fontSize: "10px", color: colors.textMuted }}>{getElapsed()}</span>
@@ -159,14 +155,14 @@ export function PipelineStatusWidget({ userModuleId, colors, onRunNow }: {
           </p>
         )}
         <div style={{ display: "flex", gap: "6px" }}>
-          {run.youtubeUrl && (
-            <a href={run.youtubeUrl} target="_blank" rel="noopener noreferrer" style={{
+          {run.resultUrl && (
+            <a href={run.resultUrl} target="_blank" rel="noopener noreferrer" style={{
               display: "inline-flex", alignItems: "center", gap: "4px",
               padding: "5px 10px", borderRadius: "6px",
               background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.2)",
               color: "#ef4444", fontSize: "11px", fontWeight: 600, textDecoration: "none",
             }}>
-              <FaYoutube size={11} /> Watch
+              <ExternalLink size={11} /> Open
             </a>
           )}
           <button onClick={() => router.push("/dashboard/pipeline-logs")} style={{

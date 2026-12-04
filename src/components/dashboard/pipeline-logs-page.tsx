@@ -4,9 +4,8 @@ import { useState, useEffect, useRef } from "react";
 import { api } from "@/lib/api";
 import {
   Loader2, CheckCircle2, XCircle, Clock,
-  RefreshCw, Terminal, ChevronLeft, ChevronRight,
+  RefreshCw, Terminal, ChevronLeft, ChevronRight, ExternalLink,
 } from "lucide-react";
-import { FaYoutube } from "react-icons/fa";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
@@ -22,7 +21,7 @@ interface PipelineRun {
   currentStep?: number;
   totalSteps?: number;
   title?: string;
-  youtubeUrl?: string;
+  resultUrl?: string;
   errorMessage?: string;
   logs?: string[];
   cost?: number;
@@ -144,8 +143,6 @@ function StatusBadge({ status }: { status: string }) {
 // ── Module type options ───────────────────────────────────────
 const MODULE_TYPES = [
   { value: "all",        label: "All Agents" },
-  { value: "youtube",    label: "YouTube" },
-  { value: "instagram",  label: "Instagram" },
   { value: "podcast",    label: "Podcast" },
   { value: "realestate", label: "Real Estate" },
 ];
@@ -293,7 +290,7 @@ export default function PipelineLogsPage() {
                     <div className="mb-1.5 flex flex-wrap items-center gap-2">
                       <StatusBadge status={run.status} />
                       <span className="rounded px-2 py-0.5 text-[11px] font-semibold text-[#a78bfa]" style={{ background: "rgba(124,58,237,0.08)" }}>
-                        {run.moduleType || "youtube"}
+                        {run.moduleType || "—"}
                       </span>
                       <span className="text-xs text-muted-foreground">
                         {run.niche || "general"}
@@ -343,15 +340,15 @@ export default function PipelineLogsPage() {
                       <Terminal size={11} /> {isRunning ? "Live Logs" : "View Logs"}
                     </Button>
 
-                    {/* Watch on YouTube — completed only */}
-                    {isDone && run.youtubeUrl && (
+                    {/* Open the result — completed only */}
+                    {isDone && run.resultUrl && (
                       <a
-                        href={run.youtubeUrl}
+                        href={run.resultUrl}
                         target="_blank"
                         rel="noreferrer"
                         className="flex items-center gap-1 rounded-md border border-destructive/30 bg-destructive/8 px-3 py-1.5 text-[11px] text-destructive no-underline"
                       >
-                        <FaYoutube size={11} /> Watch
+                        <ExternalLink size={11} /> Open
                       </a>
                     )}
 

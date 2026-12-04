@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import { toast } from "sonner";
 import { ShieldCheck, Eye, EyeOff } from "lucide-react";
 import {
-  SiOpenai, SiAnthropic, SiGooglegemini, SiYoutube, SiElevenlabs, SiOllama,
+  SiOpenai, SiAnthropic, SiGooglegemini, SiElevenlabs, SiOllama,
 } from "react-icons/si";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,8 +26,6 @@ export const PROVIDERS = [
   { provider: "openai", label: "OpenAI", description: "TTS voiceover generation (onyx voice), chatbot replies and knowledge-base embeddings", icon: <SiOpenai className="size-4" />, color: "#10a37f", required: true, helpUrl: "https://platform.openai.com/api-keys", placeholder: "sk-..." },
   { provider: "anthropic", label: "Anthropic (Claude)", description: "Alternate chatbot provider — pick it on your bot's Overview tab", icon: <SiAnthropic className="size-4" style={{ color: "#D97757" }} />, color: "#d97757", required: false, helpUrl: "https://console.anthropic.com/settings/keys", placeholder: "sk-ant-..." },
   { provider: "gemini", label: "Google Gemini", description: "Alternate chatbot provider — pick it on your bot's Overview tab", icon: <SiGooglegemini className="size-4" style={{ color: "#4285F4" }} />, color: "#4285f4", required: false, helpUrl: "https://aistudio.google.com/apikey", placeholder: "AIza..." },
-  { provider: "youtube_oauth", label: "YouTube OAuth", description: "Upload and schedule videos to your YouTube channel", icon: <SiYoutube className="size-4" style={{ color: "#FF0000" }} />, color: "#ff0000", required: true, helpUrl: "https://console.cloud.google.com", placeholder: "OAuth credentials JSON or token" },
-  { provider: "youtube_data", label: "YouTube Data API", description: "Trend discovery and video analytics", icon: <SiYoutube className="size-4" style={{ color: "#FF0000" }} />, color: "#ff0000", required: false, helpUrl: "https://console.cloud.google.com", placeholder: "AIza..." },
   { provider: "elevenlabs", label: "ElevenLabs", description: "Premium TTS fallback voice generation", icon: <SiElevenlabs className="size-4" />, color: "#3b82f6", required: false, helpUrl: "https://elevenlabs.io", placeholder: "el-..." },
   { provider: "ollama", label: "Ollama", description: "Local LLM host URL (default: http://localhost:11434)", icon: <SiOllama className="size-4" />, color: "#a78bfa", required: false, helpUrl: "https://ollama.ai", placeholder: "http://localhost:11434" },
 ];

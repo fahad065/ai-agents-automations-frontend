@@ -10,9 +10,8 @@ import {
   Bot, Zap, Users, Package, TrendingUp,
   Eye, Trash2, FileText,
   ChevronLeft, ChevronRight,
-  CreditCard, Activity, Video, DollarSign, Key, MessageCircle,
+  CreditCard, Activity, Video, DollarSign, Key, MessageCircle, ExternalLink,
 } from "lucide-react";
-import { FaYoutube } from "react-icons/fa";
 import { Combobox } from "@/components/ui/combobox";
 import { TrialBanner } from "./trial-banner";
 
@@ -508,8 +507,6 @@ export function DashboardOverview() {
                 onChange={(v) => { setTableType(v); setTablePage(1); }}
                 options={[
                   { value: "all", label: "All Types" },
-                  { value: "youtube", label: "YouTube" },
-                  { value: "instagram", label: "Instagram" },
                   { value: "podcast", label: "Podcast" },
                   { value: "marketing", label: "Marketing" },
                 ]}
@@ -577,7 +574,7 @@ export function DashboardOverview() {
                       borderRadius: "4px", background: "rgba(124,58,237,0.08)",
                       color: "#a78bfa", flexShrink: 0,
                     }}>
-                      {run.moduleType || "youtube"}
+                      {run.moduleType || "—"}
                     </span>
                   </div>
                   <p style={{ fontSize: "13px", color: colors.text, fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -597,13 +594,13 @@ export function DashboardOverview() {
                   }}>
                     <Eye size={11} />
                   </Link>
-                  {run.youtubeUrl && (
-                    <a href={run.youtubeUrl} target="_blank" rel="noopener noreferrer" title="View on YouTube" style={{
+                  {run.resultUrl && (
+                    <a href={run.resultUrl} target="_blank" rel="noopener noreferrer" title="Open the result" style={{
                       width: "26px", height: "26px", borderRadius: "6px",
                       border: "1px solid rgba(239,68,68,0.2)", background: "rgba(239,68,68,0.06)",
                       color: "#ef4444", display: "flex", alignItems: "center", justifyContent: "center",
                     }}>
-                      <FaYoutube size={11} />
+                      <ExternalLink size={11} />
                     </a>
                   )}
                   <button onClick={() => deleteRun(run.runId)} title="Delete" style={{

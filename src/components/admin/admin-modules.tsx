@@ -83,19 +83,14 @@ interface Module {
   createdAt: string;
 }
 
-const PIPELINE_TYPES = [
-  "youtube", "instagram", "tiktok", "arabic",
-  "podcast", "whatsapp", "real_estate", "support",
-  "social_scheduler", "email_marketing",
-  "lead_generation", "content_repurposing", "custom",
-];
+// Pipeline Type = the job_type the Python job service runs for this service
+// (logicmate-python-services/jobs/). Add a type here when its job is built.
+const PIPELINE_TYPES = ["selftest"];
 
 
-const API_KEY_OPTIONS = [
-  "openai", "atlas", "seedance", "youtube",
-  "instagram", "tiktok", "whatsapp", "spotify",
-  "linkedin", "twitter", "facebook",
-];
+// Exact API Keys provider ids — the backend sends the customer's own key for
+// each one ticked here with every run (bring-your-own-key).
+const API_KEY_OPTIONS = ["openai", "anthropic", "gemini", "atlas_seedance", "elevenlabs"];
 
 
 const NICHE_OPTIONS = [
@@ -192,17 +187,17 @@ const PLACEHOLDERS: Record<ServiceKind, Record<string, string>> = {
     pricingFeatures_ar: "مثال:\nودجت محادثة على موقعك\nقاعدة المعرفة",
   },
   agent: {
-    name: "e.g. YouTube Agent", slug: "e.g. youtube-agent", tagline: "e.g. A new video on your channel every day", icon: "e.g. 🎬",
+    name: "e.g. Real Estate Lead Agent", slug: "e.g. real-estate-lead-agent", tagline: "e.g. Every new lead qualified and routed before your coffee", icon: "e.g. 🏡",
     description: "What the agent produces, how often, and what the customer needs to connect",
-    capabilities: "e.g. Trend discovery, AI scriptwriting, Auto upload",
-    platforms: "e.g. youtube",
-    heroStats: "e.g.\nVideos generated|20+\nCost per video|$3-5\nShorts per video|3",
-    featureCards: "e.g.\n⚡|Viral hook generation|Generates hooks for the first 5 seconds...\n📝|AI scriptwriting|Full 8-12 minute scripts...",
-    howItWorks: "e.g.\n1|Agent finds a trending topic|Every day the agent scans...\n2|Script written|AI writes the full script...",
-    faq: "e.g.\nHow much does each video cost?|Each video costs about $3-5 in AI usage...\nDo I need a YouTube account?|Yes...",
-    pricingFeatures: "e.g.\nUnlimited pipeline runs\nDaily trend discovery\nAuto YouTube upload",
-    name_ar: "مثال: وكيل يوتيوب", tagline_ar: "مثال: فيديو جديد على قناتك كل يوم", capabilities_ar: "مثال: اكتشاف الاتجاهات, كتابة السيناريو, الرفع التلقائي",
-    pricingFeatures_ar: "مثال:\nتشغيل غير محدود\nاكتشاف الاتجاهات يومياً",
+    capabilities: "e.g. Lead qualification, Hot/warm/cold scoring, Daily lead summary",
+    platforms: "e.g. email, whatsapp",
+    heroStats: "e.g.\nLeads scored|Every one\nSummary|Daily\nSet-up|15 minutes",
+    featureCards: "e.g.\n🎯|Qualifies every lead|Budget, area, timeline...\n🔥|Hot, warm or cold|Each lead is scored...",
+    howItWorks: "e.g.\n1|Connect your lead sources|Website form, chatbot...\n2|Agent qualifies each lead|It reads what they said...",
+    faq: "e.g.\nWhich AI does it use?|Your own OpenAI, Claude or Gemini key...\nWhere do leads go?|Your dashboard and your inbox...",
+    pricingFeatures: "e.g.\nUnlimited leads\nDaily summary email\nCSV export",
+    name_ar: "مثال: وكيل عملاء العقارات", tagline_ar: "مثال: كل عميل جديد مصنّف وموزّع قبل قهوتك", capabilities_ar: "مثال: تأهيل العملاء, تصنيف ساخن/دافئ/بارد, ملخص يومي",
+    pricingFeatures_ar: "مثال:\nعملاء بدون حد\nملخص يومي على الإيميل",
   },
   automation: {
     name: "e.g. Appointment Reminders", slug: "e.g. appointment-reminders", tagline: "e.g. Fewer no-shows, without lifting a finger", icon: "e.g. ⏰",
@@ -816,10 +811,9 @@ export function AdminModules() {
                   <div className="rounded-lg border border-primary/15 bg-primary/[0.06] p-3.5">
                     <p className="mb-2 text-xs font-semibold text-[#a78bfa]">Pipeline routing info</p>
                     <p className="text-xs leading-relaxed text-muted-foreground">
-                      <strong className="text-foreground">youtube</strong> → <code>pipelines/youtube/pipeline.py</code> ✅ Live<br />
-                      <strong className="text-foreground">instagram</strong> → <code>pipelines/instagram/pipeline.py</code> ✅ Built, not connected yet<br />
-                      <strong className="text-foreground">tiktok / arabic / podcast</strong> → pipeline files needed 🔧 Coming soon<br />
-                      <strong className="text-foreground">whatsapp / real_estate / support</strong> → different architecture 📋 Planned
+                      The Pipeline Type is the job the Python job service runs for this service (<code>logicmate-python-services/jobs/</code>).
+                      Required API Keys are the customer&apos;s own keys the backend sends with each run. <strong className="text-foreground">selftest</strong> checks
+                      the connection only — new types appear here as each agent or automation is built.
                     </p>
                   </div>
                 </div>

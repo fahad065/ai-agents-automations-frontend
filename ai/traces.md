@@ -4,6 +4,18 @@ Newest entry first. Append, don't rewrite.
 
 ---
 
+## 2026-12-04 — YouTube/Instagram agent UI removed; agents/automations start from scratch
+
+Owner decision: remove all YouTube and Instagram agent code; new agents/automations are built from scratch (backend runs quick automation steps, the Python job service runs heavy jobs — see backend `ai/traces.md`).
+
+- Deleted `youtube-connect-button.tsx` / `instagram-connect-button.tsx`; removed the video-model picker, Instagram credentials, API Key Mode (platform keys — BYOK only now) and the YouTube showcase on the agent detail page.
+- Run widgets/logs show `resultUrl` (an "Open" link), `currentStepLabel` and a step count only when the job reports `totalSteps` (the old "9 steps × 2.5 min" estimate was YouTube-specific).
+- Payment instructions: the hardcoded YouTube plans became a free-text "Service and plan" field.
+- Admin Service Catalog: Pipeline Type = Python `job_type` (only `selftest` so far); Required API Keys = openai/anthropic/gemini/atlas_seedance/elevenlabs.
+- Generic SEO copy on the root layout, `/agents` and `/about`. Leftover marketing copy that still names YouTube agents (`niches-section.tsx`, `features-section.tsx`, about timeline history) is left for the marketing refresh once real agents exist.
+
+---
+
 ## 2026-11-11 (even later) — Combobox: chevron and clear "X" were colliding
 
 User reported the down-arrow and clear "X" icons visually overlapping on

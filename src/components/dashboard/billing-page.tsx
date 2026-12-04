@@ -36,7 +36,6 @@ interface Subscription {
   status: string;
   billingAmount: number;
   trialEndDate?: string;
-  apiKeyMode: string;
 }
 
 interface Summary {
@@ -187,20 +186,6 @@ export function BillingPage() {
         </div>
 
         {/* API key mode */}
-        <div className="rounded-xl border bg-card px-5 py-4.5">
-          <div className="mb-2.5 flex items-center justify-between">
-            <p className="text-xs text-muted-foreground">API Key Mode</p>
-            <div className="flex size-8 items-center justify-center rounded-lg border border-[#3b82f6]/20 bg-[#3b82f6]/10">
-              <img src="/icon.svg" width="30" height="30" className="rounded-lg" />
-            </div>
-          </div>
-          <p className="mb-0.5 text-[15px] font-bold text-foreground">
-            {subscriptions[0]?.apiKeyMode === "own_keys" ? "Own Keys" : "Platform Keys"}
-          </p>
-          <p className="text-[11px] text-muted-foreground">
-            {subscriptions[0]?.apiKeyMode === "own_keys" ? "Lower monthly rate" : "Higher monthly rate"}
-          </p>
-        </div>
       </div>
 
       {/* Tabs */}
@@ -255,10 +240,6 @@ export function BillingPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-[11px] text-muted-foreground capitalize">
                           {sub.moduleType}
-                        </span>
-                        <span className="text-border">·</span>
-                        <span className="text-[11px] text-muted-foreground capitalize">
-                          {sub.apiKeyMode === "own_keys" ? "Own API Keys" : "Platform Keys"}
                         </span>
                         {sub.trialEndDate && (
                           <>

@@ -11,8 +11,6 @@ import {
   MessageCircle, ArrowRight,
 } from "lucide-react";
 import { toast } from "sonner";
-import { YouTubeConnectButton } from "./youtube-connect-button";
-import { InstagramConnectButton } from "./instagram-connect-button";
 import { EditModuleModal } from "./edit-module-modal";
 import { NicheSuggester } from "./niche-suggester";
 import { PipelineStatusWidget } from "./pipeline-status-widget";
@@ -202,7 +200,6 @@ export function SubscribeModal({ module, onClose, onSuccess }: {
   const [form, setForm] = useState({
     name: module.name, niche: "",
     scheduleFrequency: "daily", scheduleTime: "22:30",
-    apiKeyMode: "own_keys",
   });
   const { colors, isDark } = useTheme();
 
@@ -213,7 +210,7 @@ export function SubscribeModal({ module, onClose, onSuccess }: {
       await api.post("/userservices/subscribe", {
         moduleId: module._id, moduleName: module.name,
         moduleType: module.type, pipelineType: module.pipelineType,
-        name: form.name, niche: form.niche, apiKeyMode: form.apiKeyMode,
+        name: form.name, niche: form.niche,
         scheduleFrequency: form.scheduleFrequency, scheduleTime: form.scheduleTime,
         nicheSlug: module.nicheSlug, pipelineCategory: module.pipelineCategory,
       });
@@ -225,8 +222,6 @@ export function SubscribeModal({ module, onClose, onSuccess }: {
     setSaving(false);
   };
 
-  const needsYouTube = module.pipelineType === "youtube" || module.platforms?.includes("youtube");
-  const needsInstagram = module.pipelineType === "instagram" || module.platforms?.includes("instagram");
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -342,7 +337,7 @@ export function SubscribeModal({ module, onClose, onSuccess }: {
                 <>
                   <div>
                     <Label className="mb-1.5 text-xs font-medium text-muted-foreground">Service Name</Label>
-                    <Input value={form.name} onChange={(e) => setForm(f => ({ ...f, name: e.target.value }))} placeholder="e.g. My YouTube Agent" />
+                    <Input value={form.name} onChange={(e) => setForm(f => ({ ...f, name: e.target.value }))} placeholder="e.g. My Lead Follow-up" />
                   </div>
                   <div>
                     <Label className="mb-1.5 text-xs font-medium text-muted-foreground">
@@ -352,19 +347,6 @@ export function SubscribeModal({ module, onClose, onSuccess }: {
                     <p className="mt-1 text-[11px] text-muted-foreground">AI will research topics and create content for this niche.</p>
                   </div>
                 </>
-              )}
-
-              {needsYouTube && (
-                <div>
-                  <Label className="mb-1.5 text-xs font-medium text-muted-foreground">YouTube Channel</Label>
-                  <YouTubeConnectButton colors={colors} />
-                </div>
-              )}
-              {needsInstagram && (
-                <div>
-                  <Label className="mb-1.5 text-xs font-medium text-muted-foreground">Instagram Account</Label>
-                  <InstagramConnectButton colors={colors} />
-                </div>
               )}
 
               {/* Schedule — only for standalone agents */}
@@ -650,7 +632,6 @@ export function MyModulesPage() {
           })}
           {filtered.map((module) => {
             const scClass = STATUS_CONFIG[module.status] || STATUS_CONFIG.paused;
-            const isYouTube = module.pipelineType === "youtube";
             return (
               <div key={module._id} className="rounded-xl border bg-card p-4.5">
                 {/* Card header */}
@@ -690,20 +671,6 @@ export function MyModulesPage() {
                     </div>
                   ))}
                 </div>
-
-                {/* YouTube connect — compact */}
-                {isYouTube && (
-                  <div className="mb-2.5">
-                    <YouTubeConnectButton colors={colors} compact />
-                  </div>
-                )}
-
-                {/* Instagram connect — compact */}
-                {module.pipelineType === "instagram" && (
-                  <div className="mb-2.5">
-                    <InstagramConnectButton colors={colors} compact />
-                  </div>
-                )}
 
                 {/* Pipeline status widget */}
                 <div className="mb-2.5">

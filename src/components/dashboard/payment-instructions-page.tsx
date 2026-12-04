@@ -20,28 +20,12 @@ const BANK_DETAILS = {
   currency: "AED / USD",
 };
 
-const PLANS = [
-  {
-    name: "YouTube Agent — Monthly",
-    price: "$49/mo",
-    aed: "AED 180/mo",
-    period: "monthly",
-  },
-  {
-    name: "YouTube Agent — Annual",
-    price: "$39/mo",
-    aed: "AED 1,716/year",
-    period: "annual",
-    badge: "Save 20%",
-  },
-];
-
 export function PaymentInstructionsPage() {
   const { user } = useAuthStore();
   const [copied, setCopied] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
-  const [selectedPlan, setSelectedPlan] = useState("YouTube Agent — Monthly");
+  const [selectedPlan, setSelectedPlan] = useState("");
   const [transactionRef, setTransactionRef] = useState("");
   const [notes, setNotes] = useState("");
 
@@ -52,6 +36,10 @@ export function PaymentInstructionsPage() {
   };
 
   const handleNotifyPayment = async () => {
+    if (!selectedPlan.trim()) {
+      toast.error("Please say which service and plan you're paying for");
+      return;
+    }
     if (!transactionRef.trim()) {
       toast.error("Please enter your transaction reference number");
       return;
@@ -97,40 +85,11 @@ export function PaymentInstructionsPage() {
       {/* Step 1 — Choose plan */}
       <div className="mb-4 rounded-xl border bg-card p-5">
         <p className="mb-4 text-sm font-bold text-foreground">
-          Step 1 — Choose your plan
+          Step 1 — What are you paying for?
         </p>
-        <div className="flex flex-col gap-2.5">
-          {PLANS.map((plan) => (
-            <button
-              key={plan.name}
-              onClick={() => setSelectedPlan(plan.name)}
-              className={cn(
-                "flex items-center justify-between rounded-[10px] border-2 px-4 py-3.5 text-left transition-colors",
-                selectedPlan === plan.name ? "border-primary bg-primary/[0.08]" : "border-border"
-              )}
-            >
-              <div>
-                <div className="mb-0.5 flex items-center gap-2">
-                  <p className={cn("text-sm font-semibold", selectedPlan === plan.name ? "text-[#a78bfa]" : "text-foreground")}>
-                    {plan.name}
-                  </p>
-                  {plan.badge && (
-                    <span className="rounded-full bg-[#22c55e]/10 px-1.75 py-0.5 text-[10px] font-semibold text-[#22c55e]">
-                      {plan.badge}
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-muted-foreground">{plan.aed}</p>
-              </div>
-              <div className="text-right">
-                <p className={cn("text-lg font-bold", selectedPlan === plan.name ? "text-[#a78bfa]" : "text-foreground")}>
-                  {plan.price}
-                </p>
-                {selectedPlan === plan.name && <CheckCircle2 size={16} className="ml-auto text-primary" />}
-              </div>
-            </button>
-          ))}
-        </div>
+        <Label htmlFor="pay-for" className="mb-1.5 text-xs text-muted-foreground">Service and plan</Label>
+        <Input id="pay-for" value={selectedPlan} onChange={(e) => setSelectedPlan(e.target.value)} placeholder="e.g. Lead Follow-up — monthly" />
+        <p className="mt-1.5 text-[11px] text-muted-foreground">Chatbot payments are made from the chatbot&apos;s own Billing tab.</p>
       </div>
 
       {/* Step 2 — Bank details */}
