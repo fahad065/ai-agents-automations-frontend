@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { EditModuleModal } from "./edit-module-modal";
-import { NicheSuggester } from "./niche-suggester";
 import { PipelineStatusWidget } from "./pipeline-status-widget";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -201,10 +200,8 @@ export function SubscribeModal({ module, onClose, onSuccess }: {
     name: module.name, niche: "",
     scheduleFrequency: "daily", scheduleTime: "22:30",
   });
-  const { colors, isDark } = useTheme();
 
   const handleSubscribe = async () => {
-    if (!isNichePipeline && !form.niche.trim()) { setError("Content niche is required"); return; }
     setSaving(true); setError("");
     try {
       await api.post("/userservices/subscribe", {
@@ -339,13 +336,6 @@ export function SubscribeModal({ module, onClose, onSuccess }: {
                     <Label className="mb-1.5 text-xs font-medium text-muted-foreground">Service Name</Label>
                     <Input value={form.name} onChange={(e) => setForm(f => ({ ...f, name: e.target.value }))} placeholder="e.g. My Lead Follow-up" />
                   </div>
-                  <div>
-                    <Label className="mb-1.5 text-xs font-medium text-muted-foreground">
-                      Content Niche * <span className="font-normal">— click 🔄 for suggestions</span>
-                    </Label>
-                    <NicheSuggester value={form.niche} onChange={(v) => setForm(f => ({ ...f, niche: v }))} pipelineType={module.pipelineType} colors={colors} isDark={isDark} />
-                    <p className="mt-1 text-[11px] text-muted-foreground">AI will research topics and create content for this niche.</p>
-                  </div>
                 </>
               )}
 
@@ -373,7 +363,7 @@ export function SubscribeModal({ module, onClose, onSuccess }: {
 
               <div className="rounded-lg border-2 border-[#22c55e] bg-[#22c55e]/5 px-3.5 py-2.5">
                 <p className="mb-0.5 text-xs font-semibold text-[#22c55e]">Own API Keys ✓</p>
-                <p className="text-[11px] text-muted-foreground">Uses your OpenAI and Seedance keys from Settings → API Keys.</p>
+                <p className="text-[11px] text-muted-foreground">{module.requiredApiKeys?.length ? `Uses your own ${module.requiredApiKeys.join(", ")} key${module.requiredApiKeys.length > 1 ? "s" : ""} from API Keys.` : "No API key needed."}</p>
               </div>
 
               {error && (

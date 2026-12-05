@@ -21,10 +21,10 @@ export function FeaturesSection() {
       title: tr("step1Title", lang),
       description: tr("step1Desc", lang),
       preview: [
-        { label: isAr ? "أتمتة يوتيوب" : "YouTube Automation", sub: isAr ? "المحتوى والتواصل الاجتماعي" : "Content & Social", color: "#ef4444", icon: "🎬", badge: isAr ? "مباشر" : "Live" },
-        { label: isAr ? "مسار العقارات" : "Real Estate Pipeline", sub: isAr ? "العقارات" : "Real Estate", color: "#3b82f6", icon: "🏡", badge: isAr ? "مسار" : "Pipeline" },
+        { label: isAr ? "متابعة فورية للعملاء" : "Instant Lead Follow-up", sub: isAr ? "كل القطاعات" : "Every industry", color: "#ef4444", icon: "⚡", badge: isAr ? "أتمتة" : "Automation" },
+        { label: isAr ? "شات بوت عيادة" : "Clinic Chatbot", sub: isAr ? "الرعاية الصحية" : "Healthcare", color: "#3b82f6", icon: "💬", badge: isAr ? "مباشر" : "Live" },
         { label: isAr ? "شات بوت مطعم" : "Restaurant Chatbot", sub: isAr ? "الضيافة" : "Hospitality", color: "#8b5cf6", icon: "💬", badge: isAr ? "مباشر" : "Live" },
-        { label: isAr ? "مبيعات واتساب" : "WhatsApp Sales", sub: isAr ? "العقارات" : "Real Estate", color: "#22c55e", icon: "🏡", badge: isAr ? "مباشر" : "Live" },
+        { label: isAr ? "شات بوت عقارات" : "Real Estate Chatbot", sub: isAr ? "العقارات" : "Real Estate", color: "#22c55e", icon: "🏡", badge: isAr ? "مباشر" : "Live" },
       ],
     },
     {
@@ -43,10 +43,10 @@ export function FeaturesSection() {
       title: tr("step3Title", lang),
       description: tr("step3Desc", lang),
       preview: [
-        { label: isAr ? "البحث عن المواضيع" : "Researching topics", sub: isAr ? "تحليل الاتجاهات بالذكاء الاصطناعي" : "AI-powered trend analysis", color: "#7c3aed", icon: "🔍", badge: isAr ? "يعمل" : "Running" },
-        { label: isAr ? "إنشاء المحتوى" : "Generating content", sub: "GPT-4 + custom prompts", color: "#22c55e", icon: "✍️", badge: isAr ? "يعمل" : "Running" },
-        { label: isAr ? "إنشاء المرئيات" : "Creating visuals", sub: "Seedance + Canva", color: "#ef4444", icon: "🎨", badge: isAr ? "يعمل" : "Running" },
-        { label: isAr ? "النشر والمشاركة" : "Publishing & posting", sub: "YouTube, Instagram, WhatsApp", color: "#f59e0b", icon: "📤", badge: isAr ? "تم" : "Done" },
+        { label: isAr ? "وصل عميل جديد" : "New lead received", sub: isAr ? "من نموذج الموقع" : "From your website form", color: "#7c3aed", icon: "📥", badge: isAr ? "تم" : "Done" },
+        { label: isAr ? "كتابة الرد" : "Writing the reply", sub: isAr ? "بمفتاح الذكاء الاصطناعي الخاص بك" : "With your own AI key", color: "#22c55e", icon: "✍️", badge: isAr ? "تم" : "Done" },
+        { label: isAr ? "إرسال الرد" : "Sending the reply", sub: isAr ? "إيميل وواتساب" : "Email + WhatsApp", color: "#ef4444", icon: "📤", badge: isAr ? "يعمل" : "Running" },
+        { label: isAr ? "تنبيه الفريق" : "Alerting your team", sub: isAr ? "إشعار فوري" : "Instant notification", color: "#f59e0b", icon: "🔔", badge: isAr ? "التالي" : "Next" },
       ],
     },
     {

@@ -49,7 +49,7 @@ const NICHES = [
 ].map(n => ({ value: n, label: n }));
 
 const ROLES = ["Solo Creator", "Agency Owner", "Business Owner", "Freelancer", "Enterprise", "Other"].map(r => ({ value: r, label: r }));
-const GOALS = ["Grow YouTube channel", "Generate leads", "Build brand", "Passive income", "Client work", "Other"].map(g => ({ value: g, label: g }));
+const GOALS = ["Generate leads", "Answer customers faster", "Build brand", "Passive income", "Client work", "Other"].map(g => ({ value: g, label: g }));
 const EXPERIENCE = ["Beginner", "Intermediate", "Advanced", "Expert"].map(e => ({ value: e, label: e }));
 const HEARD_ABOUT = ["Google Search", "YouTube", "Instagram", "Twitter/X", "Friend / Referral", "Reddit", "Other"].map(s => ({ value: s, label: s }));
 

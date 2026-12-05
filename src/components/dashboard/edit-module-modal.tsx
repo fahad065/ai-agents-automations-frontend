@@ -7,7 +7,6 @@ import {
   X, ChevronRight, ChevronLeft,
   Loader2, Check, Wand2, Calendar, Zap, Clock,
 } from "lucide-react";
-import { NicheSuggester } from "./niche-suggester";
 
 interface UserModule {
   _id: string;
@@ -31,7 +30,7 @@ interface Props {
   isDark: boolean;
 }
 
-const STEPS = ["Content", "Schedule", "Launch"];
+const STEPS = ["Instructions", "Schedule", "Launch"];
 
 const DAYS_OF_WEEK = [
   { value: "0", label: "Sun" }, { value: "1", label: "Mon" },
@@ -213,26 +212,9 @@ export function EditModuleModal({ module, onClose, onSaved, onRunNow, colors, is
         {/* Body */}
         <div style={{ flex: 1, overflow: "auto", padding: "24px 28px" }}>
 
-          {/* ── Step 0: Content ── */}
+          {/* ── Step 0: Instructions ── */}
           {step === 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-
-              {/* Niche */}
-              <div>
-                <label style={{ display: "block", fontSize: "12px", fontWeight: 600, color: colors.textMuted, marginBottom: "6px" }}>
-                  Content Niche
-                </label>
-                <NicheSuggester
-                  value={form.niche}
-                  onChange={(v) => setForm(f => ({ ...f, niche: v }))}
-                  pipelineType={module.pipelineType}
-                  colors={colors}
-                  isDark={isDark}
-                />
-                <p style={{ fontSize: "11px", color: colors.textMuted, marginTop: "4px" }}>
-                  Click 🔄 for AI-suggested niches
-                </p>
-              </div>
 
               {/* ── Custom scene toggle ── */}
               <div style={{
@@ -244,8 +226,8 @@ export function EditModuleModal({ module, onClose, onSaved, onRunNow, colors, is
                   <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                     <Wand2 size={14} color={form.useCustomPrompt ? "#a78bfa" : colors.textMuted} />
                     <div>
-                      <p style={{ fontSize: "13px", fontWeight: 600, color: colors.text }}>Custom Scene Description</p>
-                      <p style={{ fontSize: "11px", color: colors.textMuted }}>Describe what you want to see in the video</p>
+                      <p style={{ fontSize: "13px", fontWeight: 600, color: colors.text }}>Custom instructions</p>
+                      <p style={{ fontSize: "11px", color: colors.textMuted }}>Extra instructions for this service (optional)</p>
                     </div>
                   </div>
                   <button onClick={() => setForm(f => ({ ...f, useCustomPrompt: !f.useCustomPrompt }))} style={{
@@ -265,7 +247,7 @@ export function EditModuleModal({ module, onClose, onSaved, onRunNow, colors, is
                   <textarea
                     value={form.customPrompt}
                     onChange={(e) => setForm(f => ({ ...f, customPrompt: e.target.value }))}
-                    placeholder="Example: A dark room with a single candle. Shadowy figure writing in a journal. Close-up of eyes darting nervously."
+                    placeholder="Example: Always mention our free consultation and keep replies under 80 words."
                     rows={4}
                     style={{ ...inp, resize: "vertical", lineHeight: 1.6, fontSize: "12px", marginTop: "4px" }}
                   />
@@ -343,8 +325,7 @@ export function EditModuleModal({ module, onClose, onSaved, onRunNow, colors, is
               <div style={{ padding: "16px", borderRadius: "10px", background: colors.bg, border: `1px solid ${colors.border}` }}>
                 <p style={{ fontSize: "13px", fontWeight: 600, color: colors.text, marginBottom: "12px" }}>Summary</p>
                 {[
-                  { label: "Niche", value: form.niche || "Not set" },
-                  { label: "Custom scenes", value: form.useCustomPrompt ? "Yes — custom description" : "AI-generated" },
+                  { label: "Custom instructions", value: form.useCustomPrompt ? "Yes" : "None" },
                   { label: "Schedule", value: summarySchedule() },
                   ...(nextRun ? [{ label: "Next run", value: nextRun }] : []),
                 ].map((item, i) => (

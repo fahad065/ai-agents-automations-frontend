@@ -28,11 +28,11 @@ const INDUSTRIES = [
 // One row per service pillar (automation, agent, chatbot) so the mockup
 // reads as "the whole platform," not just agents.
 const RUNNING_AGENTS = [
-  { name: "YouTube Automation", niche: "Content & Social", status: "Running", progress: 72, color: "#ef4444", icon: "🎬" },
-  { name: "WhatsApp Sales Agent", niche: "Real Estate", status: "Scheduled", progress: 100, color: "#22c55e", icon: "🏡" },
   { name: "Restaurant Chatbot", niche: "Hospitality", status: "Running", progress: 100, color: "#3b82f6", icon: "💬" },
-  { name: "Arabic Content Agent", niche: "Content & Social", status: "Completed", progress: 100, color: "#7c3aed", icon: "🎬" },
-];
+  { name: "Instant Lead Follow-up", niche: "Real Estate", status: "Running", progress: 72, color: "#22c55e", icon: "⚡" },
+  { name: "Clinic Chatbot", niche: "Healthcare", status: "Running", progress: 100, color: "#22c55e", icon: "💬" },
+  { name: "Hotel Chatbot", niche: "Hospitality", status: "Running", progress: 100, color: "#7c3aed", icon: "💬" },
+]
 
 export function HeroSection() {
   const { isDark } = useTheme();

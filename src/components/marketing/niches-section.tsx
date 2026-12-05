@@ -13,77 +13,79 @@ import { cn } from "@/lib/utils";
 
 gsap.registerPlugin(ScrollTrigger);
 
+// Live products per niche (chatbots for now; agents/automations are added
+// here as each one goes live).
 const NICHES = [
   {
     icon: "🎬", label: "Content & Social",
     slug: "content_social", color: "#7c3aed",
-    agents: ["YouTube Automation", "Instagram Reels Agent", "TikTok Agent", "Arabic Content Agent", "Podcast Agent"],
+    agents: [],
     desc: "Post to every platform, every day, in any language — without lifting a finger.",
   },
   {
     icon: "🏡", label: "Real Estate",
     slug: "real_estate", color: "#3b82f6",
-    agents: ["WhatsApp Sales Agent", "Real Estate Pipeline", "Lead Generation", "Real Estate Lead Bot"],
+    agents: ["Real Estate Chatbot"],
     desc: "Qualify leads on WhatsApp and follow up 24/7 across UAE, Kenya and international markets.",
   },
   {
     icon: "📣", label: "Marketing",
     slug: "marketing", color: "#f59e0b",
-    agents: ["Lead Generation Automation", "Email Marketing", "Content Repurposing"],
+    agents: [],
     desc: "Build automated funnels that generate, nurture and convert leads at scale.",
   },
   {
     icon: "🛒", label: "E-commerce",
     slug: "ecommerce_retail", color: "#ef4444",
-    agents: ["Product Description AI", "Review Responder", "Social Commerce Agent"],
+    agents: ["E-commerce Chatbot"],
     desc: "Automate product listings, customer reviews and social selling.",
   },
   {
     icon: "🏥", label: "Healthcare",
     slug: "healthcare", color: "#22c55e",
-    agents: ["Patient Communication", "Appointment Reminder", "Health Content Agent", "Clinic Appointment Bot"],
+    agents: ["Clinic Chatbot"],
     desc: "Patient enquiries, appointment requests and healthcare content, handled for you.",
   },
   {
     icon: "👥", label: "HR & Recruitment",
     slug: "hr_recruitment", color: "#8b5cf6",
-    agents: ["Job Posting Agent", "Candidate Screener", "Onboarding Automation"],
+    agents: [],
     desc: "Post jobs, screen CVs and onboard new hires — all automated.",
   },
   {
     icon: "🏨", label: "Hospitality",
     slug: "hospitality", color: "#06b6d4",
-    agents: ["Guest Communication", "Review Management", "Social Media Agent", "Restaurant Chatbot", "Hotel Concierge Bot"],
+    agents: ["Restaurant Chatbot", "Hotel Chatbot", "Spa & Salon Chatbot"],
     desc: "Delight guests before, during and after their stay with automated outreach.",
   },
   {
     icon: "🎓", label: "Education",
     slug: "education", color: "#f97316",
-    agents: ["Course Marketing", "Student Engagement", "Content Creator"],
+    agents: ["Education Chatbot"],
     desc: "Grow enrollments and keep students engaged with AI-driven content.",
   },
   {
     icon: "🚚", label: "Logistics",
     slug: "logistics", color: "#84cc16",
-    agents: ["Shipment Notifications", "Client Reporting", "Route Optimization Agent"],
+    agents: [],
     desc: "Keep clients informed and operations moving without manual updates.",
   },
   {
     icon: "💹", label: "Finance",
     slug: "finance", color: "#10b981",
-    agents: ["Market Digest Agent", "Client Reporting", "Compliance Content"],
+    agents: [],
     desc: "Automated market insights, reports and compliant financial content.",
   },
   {
     icon: "🌾", label: "Agriculture",
     slug: "agriculture", color: "#a3e635",
-    agents: ["Crop Advice Agent", "Market Price Tracker", "Farmer Outreach"],
+    agents: [],
     desc: "Reach rural markets with localised, actionable agricultural intelligence.",
   },
   {
     icon: "⚙️", label: "Internal Tools",
     slug: "internal_copilot", color: "#a78bfa",
-    agents: ["Customer Support Agent", "Internal Copilot", "Knowledge Base Bot"],
+    agents: [],
     desc: "AI copilots that support your internal teams and customer service.",
   },
 ];
