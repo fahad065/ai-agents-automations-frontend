@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Combobox } from "@/components/ui/combobox";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -85,7 +86,7 @@ interface Module {
 
 // Pipeline Type = the job_type the Python job service runs for this service
 // (logicmate-python-services/jobs/). Add a type here when its job is built.
-const PIPELINE_TYPES = ["selftest"];
+const PIPELINE_TYPES = ["document_tracker", "selftest"];
 
 
 // Exact API Keys provider ids — the backend sends the customer's own key for
@@ -109,6 +110,7 @@ const NICHE_OPTIONS = [
   { slug: "home_services",    name: "Home & Property Services" },
   { slug: "automotive",       name: "Automotive & Mobility" },
   { slug: "pet_care",         name: "Pet Care & Veterinary" },
+  { slug: "business_operations", name: "Business Operations & Admin" },
 ];
 
 // The three files on a service. Each has its own upload purpose: the backend
@@ -160,6 +162,10 @@ const emptyForm = {
   // Chatbot-only tiered pricing (Basic/Pro) — see backend CLAUDE.md "Tiered chatbot pricing"
   tierBasicMonthly: "", tierBasicAnnual: "", tierBasicFeatures: "",
   tierProMonthly: "", tierProAnnual: "", tierProFeatures: "",
+  // Agents/automations choose one plan or Basic/Pro (chatbots always Basic/Pro).
+  planMode: "single",
+  // Optional third card "Custom — contact us", any type.
+  hasCustomPlan: false, customLabel: "", customLabel_ar: "",
   // Arabic fields
   name_ar: "", tagline_ar: "", description_ar: "",
   capabilities_ar: "", pricingFeatures_ar: "",
@@ -315,6 +321,10 @@ export function AdminModules() {
       tierProMonthly: String(m.pricingTiers?.find(t => t.key === "pro")?.monthly ?? "79"),
       tierProAnnual: String(m.pricingTiers?.find(t => t.key === "pro")?.annual ?? "63"),
       tierProFeatures: (m.pricingTiers?.find(t => t.key === "pro")?.features ?? []).join("\n"),
+      planMode: m.type === "chatbot" || (m.pricingTiers?.length ?? 0) > 0 ? "tiers" : "single",
+      hasCustomPlan: !!(m as any).pricing?.hasCustomPlan,
+      customLabel: (m as any).pricing?.customLabel || "",
+      customLabel_ar: (m as any).pricing?.customLabel_ar || "",
       name_ar: (m as any).name_ar || "",
       tagline_ar: (m as any).tagline_ar || "",
       description_ar: (m as any).description_ar || "",
@@ -461,6 +471,12 @@ export function AdminModules() {
     }
     setSaving(true);
     try {
+      const tiered = form.type === "chatbot" || form.planMode === "tiers";
+      const custom = {
+        hasCustomPlan: form.hasCustomPlan,
+        customLabel: form.customLabel.trim() || "Contact us for custom pricing",
+        customLabel_ar: form.customLabel_ar.trim() || undefined,
+      };
       const payload: any = {
         name: form.name.trim(),
         slug: form.slug.trim(),
@@ -486,14 +502,16 @@ export function AdminModules() {
         featureCards: withAr(form.featureCards.trim() ? parseFeatures(form.featureCards) : [], form.featureCards_ar, "title_ar", "description_ar"),
         howItWorks: withAr(form.howItWorks.trim() ? parseHowItWorks(form.howItWorks) : [], form.howItWorks_ar, "title_ar", "description_ar"),
         faq: withAr(form.faq.trim() ? parseFaq(form.faq) : [], form.faq_ar, "question_ar", "answer_ar"),
-        pricing: form.type === "chatbot"
+        pricing: tiered
           ? {
+              ...custom,
               monthly: Number(form.tierBasicMonthly),
               annual: Number(form.tierBasicAnnual),
               features: form.tierBasicFeatures.split("\n").map(f => f.trim()).filter(Boolean),
               features_ar: form.tierBasicFeatures_ar.split("\n").map(f => f.trim()).filter(Boolean),
             }
           : {
+              ...custom,
               monthly: Number(form.pricingMonthly),
               annual: Number(form.pricingAnnual),
               features: form.pricingFeatures.split("\n").map(f => f.trim()).filter(Boolean),
@@ -505,7 +523,8 @@ export function AdminModules() {
         capabilities_ar: form.capabilities_ar.split(",").map(c => c.trim()).filter(Boolean),
       };
 
-      if (form.type === "chatbot") {
+      if (!tiered) payload.pricingTiers = [];
+      if (tiered) {
         payload.pricingTiers = [
           {
             key: "basic",
@@ -868,14 +887,30 @@ export function AdminModules() {
 
             {/* PRICING TAB */}
             {activeTab === "pricing" && (
-              form.type === "chatbot" ? (
+              <div>
+              {form.type !== "chatbot" && (
+                <div className="mb-4">
+                  {fieldLabel("Plans", "one plan, or Basic + Pro")}
+                  <Combobox
+                    value={form.planMode}
+                    onChange={(v) => setForm(f => ({ ...f, planMode: v || "single" }))}
+                    options={[
+                      { value: "single", label: "One plan" },
+                      { value: "tiers", label: "Basic + Pro" },
+                    ]}
+                    placeholder="Select plans"
+                  />
+                </div>
+              )}
+              {form.type === "chatbot" || form.planMode === "tiers" ? (
                 <div>
                   <div className="mb-4 rounded-lg border border-primary/15 bg-primary/[0.06] p-3.5">
                     <p className="mb-1 text-xs font-semibold text-[#a78bfa]">Basic / Pro tiered pricing</p>
                     <p className="text-xs leading-relaxed text-muted-foreground">
-                      Chatbots price as Basic + Pro tiers (Pro adds WhatsApp, Instagram &amp; Analytics — enforced server-side, not just hidden in the UI).
-                      Basic's numbers below also populate this module&apos;s legacy single-plan price shown on the /pricing page card.
-                      Custom/Enterprise has no fixed price — it&apos;s always a &quot;Contact us&quot; card, nothing to configure here.
+                      {form.type === "chatbot"
+                        ? "Chatbots price as Basic + Pro tiers (Pro adds WhatsApp, Instagram & Analytics — enforced server-side, not just hidden in the UI)."
+                        : "Pro's extra limits and features are enforced by the service itself, not just listed here."}
+                      {" "}Basic&apos;s numbers also show as the &quot;From&quot; price on the /pricing page card.
                     </p>
                   </div>
 
@@ -948,7 +983,30 @@ export function AdminModules() {
                     </p>
                   </div>
                 </div>
-              )
+              )}
+
+              {/* Custom plan — any type */}
+              <div className="mt-4 rounded-lg border p-3.5">
+                <label className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                  <Checkbox
+                    checked={form.hasCustomPlan}
+                    onCheckedChange={(v) => setForm(f => ({ ...f, hasCustomPlan: !!v }))}
+                    data-testid="custom-plan-checkbox"
+                  />
+                  Show a Custom plan (&quot;Contact us&quot;)
+                </label>
+                {form.hasCustomPlan && (
+                  <div className="mt-3">
+                    {fieldLabel("Custom plan text", "who it's for — shown on the Custom card")}
+                    <Input
+                      value={form.customLabel}
+                      onChange={e => setForm(f => ({ ...f, customLabel: e.target.value }))}
+                      placeholder="e.g. Need it for several companies or branches on one account?"
+                    />
+                  </div>
+                )}
+              </div>
+              </div>
             )}
 
             {/* ARABIC TAB */}
@@ -1021,7 +1079,18 @@ export function AdminModules() {
                       </div>
                     );
                   })}
-                  {form.type === "chatbot" ? (
+                  {form.hasCustomPlan && (
+                    <div className="col-span-full mb-3.5">
+                      {fieldLabel("Custom plan text (AR)", "in Arabic")}
+                      <Input
+                        value={form.customLabel_ar}
+                        onChange={e => setForm(f => ({ ...f, customLabel_ar: e.target.value }))}
+                        placeholder="مثال: تحتاجه لعدة شركات أو فروع في حساب واحد؟"
+                        dir="rtl"
+                      />
+                    </div>
+                  )}
+                  {form.type === "chatbot" || form.planMode === "tiers" ? (
                     <>
                       <div className="col-span-full mb-3.5">
                         {fieldLabel("Basic Features (AR)", "one per line in Arabic")}

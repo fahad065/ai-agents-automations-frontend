@@ -152,6 +152,7 @@ const t = {
   industries_home_services: { en: "Home & Property Services", ar: "الخدمات المنزلية وصيانة العقارات" },
   industries_automotive: { en: "Automotive & Mobility", ar: "السيارات والتنقل" },
   industries_pet_care: { en: "Pet Care & Veterinary", ar: "رعاية الحيوانات الأليفة والبيطرة" },
+  industries_business_operations: { en: "Business Operations & Admin", ar: "العمليات والإدارة" },
 
   // Industry descriptions
   desc_content_social: {
@@ -201,6 +202,10 @@ const t = {
   desc_internal_copilot: {
     en: "AI copilots that support your internal teams and customer service.",
     ar: "مساعدون ذكاء اصطناعي يدعمون فرقك الداخلية وخدمة العملاء.",
+  },
+  desc_business_operations: {
+    en: "Take the paperwork, deadlines and chasing off your team — for any kind of business.",
+    ar: "خلّ الأوراق والمواعيد والمتابعات علينا — لأي نوع من الأعمال.",
   },
   desc_pet_care: {
     en: "Answer every vaccination, grooming, boarding and appointment question — even after hours.",

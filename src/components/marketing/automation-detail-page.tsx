@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { loc } from "@/lib/localize";
 import { toServiceView, serviceStatusLabel } from "@/lib/service-view";
+import { TieredPricing, type PricingTierView } from "./tiered-pricing";
 import { BrochureButton } from "@/components/marketing/brochure-button";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -38,7 +39,8 @@ interface AutomationTemplate {
   featureCards: { title: string; description: string; icon: string }[];
   howItWorks: { step: string; title: string; description: string }[];
   testimonials: { name: string; role: string; avatar: string; text: string; rating: number }[];
-  pricing: { monthly: number; annual: number; features: string[]; hasCustomPlan?: boolean; customLabel?: string };
+  pricing: { monthly: number; annual: number; features: string[]; hasCustomPlan?: boolean; customLabel?: string; customLabel_ar?: string };
+  pricingTiers?: PricingTierView[];
   faq: { question: string; answer: string }[];
   integrations: { name: string; icon: string; description: string }[];
   demoVideoUrl?: string;
@@ -469,8 +471,17 @@ export function AutomationDetailPage({ slug }: { slug: string }) {
         </section>
       )}
 
-      {/* Pricing */}
-      {automation.pricing && (
+      {/* Pricing — Basic/Pro (+ Custom) when the admin set tiers, else one plan */}
+      {(automation.pricingTiers?.length ?? 0) > 0 ? (
+        <TieredPricing
+          tiers={automation.pricingTiers!}
+          custom={automation.pricing}
+          isAr={isAr}
+          isLive={automation.status === "active"}
+          isAuthenticated={isAuthenticated}
+          getStartedHref={getStartedHref}
+        />
+      ) : automation.pricing && (
         <section className="border-b px-6 py-20">
           <div className="mx-auto max-w-[900px] text-center">
             <h2 className="mb-3 text-[clamp(24px,3vw,40px)] font-bold text-foreground">
