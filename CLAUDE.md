@@ -1,5 +1,7 @@
 # LogicMate — Frontend
 
+> **Owner rule (2026-12-06):** every new chatbot, agent or automation is reviewed as security, privacy/compliance (GDPR/UK GDPR, UAE PDPL, Kenya DPA), finance (plan limits vs. infrastructure cost) and architecture — see the checklist in the backend CLAUDE.md ("Every new service: review checklist").
+
 ## Platform overview
 LogicMate is a B2B AI automation marketplace targeting UAE and Kenya markets. Businesses subscribe to pre-built AI agents, automation pipelines, and chatbots — no code required. Think Shopify App Store but for AI workflows.
 
