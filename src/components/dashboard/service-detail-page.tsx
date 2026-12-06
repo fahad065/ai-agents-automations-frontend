@@ -5,14 +5,16 @@
 // layout as the chatbot page): Overview, Settings, Runs (what ran, its
 // steps and log, run again) and Billing (same bank-transfer flow as
 // chatbots). Chatbots keep their own page at /dashboard/chatbots/[id].
+// Services that work on their own (the Document Expiry & Renewal Tracker)
+// swap Settings for their own tabs and have no "Run now".
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
-  ArrowLeft, CheckCircle2, ChevronDown, ChevronRight, CreditCard, ExternalLink, Info, Loader2, Pause, Play,
-  RefreshCw, Save, Settings2, Terminal, Trash2, XCircle,
+  ArrowLeft, Bell, CheckCircle2, ChevronDown, ChevronRight, CreditCard, ExternalLink, FileSpreadsheet, FileText, Info,
+  Loader2, Pause, Play, RefreshCw, Save, Settings2, Terminal, Trash2, XCircle,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/store/auth.store";
@@ -28,12 +30,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import { SubscriptionBillingTab } from "./subscription-billing-tab";
+import { DocumentsTab, ImportTab, RemindersTab, useTrackerSummary } from "./document-tracker-tabs";
 
 interface ServiceRow {
   _id: string;
   name: string;
   moduleName: string;
   moduleType: "agent" | "automation";
+  pipelineType?: string;
   status: string;
   paused: boolean;
   scheduleFrequency: string;
@@ -68,13 +72,24 @@ interface Run {
   logs?: string[];
 }
 
-const TABS = [
+type TabKey = "overview" | "settings" | "runs" | "billing" | "documents" | "import" | "reminders";
+type TabDef = { key: TabKey; label: string; icon: typeof Info };
+const TABS: TabDef[] = [
   { key: "overview", label: "Overview", icon: Info },
   { key: "settings", label: "Settings", icon: Settings2 },
   { key: "runs", label: "Runs", icon: Terminal },
   { key: "billing", label: "Billing", icon: CreditCard },
-] as const;
-type TabKey = (typeof TABS)[number]["key"];
+];
+// Document tracker: works on its own — no schedule, no Run now.
+const TRACKER_TABS: TabDef[] = [
+  { key: "overview", label: "Overview", icon: Info },
+  { key: "documents", label: "Documents", icon: FileText },
+  { key: "import", label: "Import", icon: FileSpreadsheet },
+  { key: "reminders", label: "Reminders", icon: Bell },
+  { key: "runs", label: "File reading", icon: Terminal },
+  { key: "billing", label: "Billing", icon: CreditCard },
+];
+const ALL_KEYS = new Set<string>([...TABS, ...TRACKER_TABS].map((t) => t.key));
 
 const STATUS_PILL: Record<string, string> = {
   active: "bg-[#22c55e]/10 text-[#22c55e]",
@@ -116,7 +131,7 @@ export function ServiceDetailPage({ id }: { id: string }) {
   const isAdmin = user?.role === "admin";
   const [tab, setTab] = useState<TabKey>(() => {
     const t = searchParams.get("tab");
-    return TABS.some((x) => x.key === t) ? (t as TabKey) : "overview";
+    return t && ALL_KEYS.has(t) ? (t as TabKey) : "overview";
   });
   const [svc, setSvc] = useState<ServiceRow | null>(null);
   const [loading, setLoading] = useState(true);
@@ -175,6 +190,10 @@ export function ServiceDetailPage({ id }: { id: string }) {
     }
   };
 
+  const isTracker = svc?.pipelineType === "document_tracker";
+  const tabs = isTracker ? TRACKER_TABS : TABS;
+  const activeTab: TabKey = tabs.some((t) => t.key === tab) ? tab : "overview";
+
   if (loading) return <div className="p-15 text-center"><Loader2 size={24} className="mx-auto animate-spin text-primary" /></div>;
   if (notFound || !svc) {
     return (
@@ -211,23 +230,27 @@ export function ServiceDetailPage({ id }: { id: string }) {
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[220px_1fr]">
         <nav className="flex flex-row gap-1 overflow-x-auto rounded-xl border bg-card p-2 md:flex-col md:self-start md:overflow-visible">
-          {TABS.map(({ key, label, icon: Icon }) => (
+          {tabs.map(({ key, label, icon: Icon }) => (
             <button key={key} onClick={() => setTab(key)} data-testid={`tab-${key}`}
               className={cn("flex shrink-0 items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                tab === key ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/50 hover:text-foreground")}>
+                activeTab === key ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/50 hover:text-foreground")}>
               <Icon size={15} /> {label}
             </button>
           ))}
         </nav>
 
         <div className="min-w-0">
-          {tab === "overview" && (
-            <OverviewTab svc={svc} isOwner={isOwner} starting={starting} onRun={runNow} onTogglePause={togglePause}
+          {activeTab === "overview" && (
+            <OverviewTab svc={svc} isOwner={isOwner} canRun={!isTracker} starting={starting} onRun={runNow} onTogglePause={togglePause}
               onDelete={() => setConfirmDelete(true)} onRename={(s) => setSvc(s)} />
           )}
-          {tab === "settings" && <SettingsTab svc={svc} canEdit={isOwner} onSaved={setSvc} />}
-          {tab === "runs" && <RunsTab serviceId={id} canRun={isOwner} starting={starting} onRun={runNow} />}
-          {tab === "billing" && (
+          {isTracker && ["documents", "import", "reminders"].includes(activeTab) && (
+            <TrackerTabs tab={activeTab} serviceId={id} canEdit={isOwner || isAdmin} />
+          )}
+          {activeTab === "settings" && <SettingsTab svc={svc} canEdit={isOwner} onSaved={setSvc} />}
+          {activeTab === "runs" && <RunsTab serviceId={id} canRun={isOwner && !isTracker} starting={starting} onRun={runNow}
+            intro={isTracker ? "Each uploaded file is read once with your own AI key. Failed reads can be retried from the document's menu." : undefined} />}
+          {activeTab === "billing" && (
             <SubscriptionBillingTab basePath={`/userservices/${id}`} pricingMethod="patch" isAdmin={isAdmin}
               upgradeBlurb="Pro raises your limits and adds the extra features listed on this service's page." />
           )}
@@ -251,8 +274,8 @@ export function ServiceDetailPage({ id }: { id: string }) {
 }
 
 // ── Overview ────────────────────────────────────────────────
-function OverviewTab({ svc, isOwner, starting, onRun, onTogglePause, onDelete, onRename }: {
-  svc: ServiceRow; isOwner: boolean; starting: boolean;
+function OverviewTab({ svc, isOwner, canRun, starting, onRun, onTogglePause, onDelete, onRename }: {
+  svc: ServiceRow; isOwner: boolean; canRun: boolean; starting: boolean;
   onRun: () => void; onTogglePause: () => void; onDelete: () => void; onRename: (s: ServiceRow) => void;
 }) {
   const [name, setName] = useState(svc.name);
@@ -316,9 +339,11 @@ function OverviewTab({ svc, isOwner, starting, onRun, onTogglePause, onDelete, o
       {isOwner && (
         <Card title="Actions">
           <div className="flex flex-wrap gap-2">
-            <Button onClick={onRun} disabled={starting || svc.paused} className="gap-1.5">
-              {starting ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />} Run now
-            </Button>
+            {canRun && (
+              <Button onClick={onRun} disabled={starting || svc.paused} className="gap-1.5">
+                {starting ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />} Run now
+              </Button>
+            )}
             <Button variant="outline" onClick={onTogglePause} className="gap-1.5">
               {svc.paused ? <><Play size={14} /> Resume</> : <><Pause size={14} /> Pause</>}
             </Button>
@@ -326,7 +351,7 @@ function OverviewTab({ svc, isOwner, starting, onRun, onTogglePause, onDelete, o
               <Trash2 size={14} /> Remove
             </Button>
           </div>
-          {svc.paused && <p className="mt-3 text-xs text-muted-foreground">Paused — scheduled runs are skipped until you resume.</p>}
+          {svc.paused && <p className="mt-3 text-xs text-muted-foreground">{canRun ? "Paused — scheduled runs are skipped until you resume." : "Paused — no reminders are sent until you resume."}</p>}
         </Card>
       )}
     </>
@@ -415,7 +440,7 @@ function SettingsTab({ svc, canEdit, onSaved }: { svc: ServiceRow; canEdit: bool
 }
 
 // ── Runs ────────────────────────────────────────────────────
-function RunsTab({ serviceId, canRun, starting, onRun }: { serviceId: string; canRun: boolean; starting: boolean; onRun: () => void }) {
+function RunsTab({ serviceId, canRun, starting, onRun, intro }: { serviceId: string; canRun: boolean; starting: boolean; onRun: () => void; intro?: string }) {
   const [runs, setRuns] = useState<Run[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -465,6 +490,7 @@ function RunsTab({ serviceId, canRun, starting, onRun }: { serviceId: string; ca
         {canRun && <Button size="sm" onClick={onRun} disabled={starting} className="gap-1.5">{starting ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} Run now</Button>}
       </div>
     }>
+      {intro && <p className="mb-3 text-xs text-muted-foreground">{intro}</p>}
       {loading ? (
         <div className="p-8 text-center"><Loader2 size={20} className="mx-auto animate-spin text-primary" /></div>
       ) : runs.length === 0 ? (
@@ -519,4 +545,26 @@ function RunsTab({ serviceId, canRun, starting, onRun }: { serviceId: string; ca
       )}
     </Card>
   );
+}
+
+// ── Document tracker tabs (one shared summary: limits, usage, settings) ──
+function TrackerTabs({ tab, serviceId, canEdit }: { tab: TabKey; serviceId: string; canEdit: boolean }) {
+  const { summary, reload, setSummary } = useTrackerSummary(serviceId);
+  const tzDone = useRef(false);
+
+  // First visit: use the browser's time zone so reminders arrive in the morning, not at 08:00 UTC.
+  useEffect(() => {
+    if (!summary || summary.timezoneSet || !canEdit || tzDone.current) return;
+    tzDone.current = true;
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!tz || tz === summary.settings.timezone) return;
+    api.patch(`/document-tracker/${serviceId}/settings`, { timezone: tz })
+      .then((res) => setSummary((s) => (s ? { ...s, timezoneSet: true, settings: res.data?.data || res.data } : s)))
+      .catch(() => { /* leave UTC; the customer can pick it on the Reminders tab */ });
+  }, [summary, canEdit, serviceId, setSummary]);
+
+  if (tab === "documents") return <DocumentsTab serviceId={serviceId} canEdit={canEdit} summary={summary} reloadSummary={reload} />;
+  if (tab === "import") return <ImportTab serviceId={serviceId} canEdit={canEdit} summary={summary} onImported={reload} />;
+  return <RemindersTab serviceId={serviceId} canEdit={canEdit} summary={summary}
+    onSaved={(settings) => setSummary((s) => (s ? { ...s, settings, timezoneSet: true } : s))} />;
 }

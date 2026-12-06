@@ -4,6 +4,12 @@ Newest entry first. Append, don't rewrite.
 
 ---
 
+## 2026-12-06 — Document tracker tabs on the service page
+
+`document-tracker-tabs.tsx` (Documents / Import / Reminders) shown on `/dashboard/modules/[id]` when the subscription's `pipelineType` is `document_tracker`; Settings and Run now hidden; Runs renamed "File reading". Bulk upload (files, folder, ZIP via `fflate@0.8.2`, pinned), spreadsheet import (`lib/sheet-parse.ts`: CSV + a small XLSX reader, no SheetJS — its npm build has known vulnerabilities), review/renew dialogs, reminder settings, browser time zone saved on first visit. Covered by the backend's `test/e2e/tracker-e2e.cjs` (59/59).
+
+---
+
 ## 2026-12-06 — One page per agent/automation (no Run History page); shared Billing tab; plans for automations
 
 - **My Services → Open** goes to `/dashboard/modules/[id]` (`service-detail-page.tsx`), vertical tabs like the chatbot page: Overview (stats, rename, Run now, Pause/Resume, Remove), Settings (schedule + custom instructions), Runs (this service's runs, live refresh while running, expandable log, Run again), Billing. The **Run History** sidebar item and `pipeline-logs-page.tsx` are gone (`/dashboard/pipeline-logs` redirects to My Services); `edit-module-modal.tsx` is replaced by the Settings tab. Dashboard run links open the service's Runs tab.
