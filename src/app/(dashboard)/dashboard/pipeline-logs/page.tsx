@@ -1,5 +1,6 @@
-import PipelineLogsPage from "@/components/dashboard/pipeline-logs-page";
+import { redirect } from "next/navigation";
 
-export default function PipelineLogsRoute() {
-  return <PipelineLogsPage />;
+// Runs now live inside each service (My Services → the service → Runs).
+export default function Page() {
+  redirect("/dashboard/modules");
 }

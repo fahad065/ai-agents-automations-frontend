@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  LayoutDashboard, FileText, Key, CreditCard, Bell, Settings,
+  LayoutDashboard, Key, CreditCard, Bell, Settings,
   Package, Users, BookOpen, Shield, Mail, Activity, History, Store, LayoutGrid, Wallet,
 } from "lucide-react";
 
@@ -36,7 +36,6 @@ export const navSections: NavSection[] = [
     items: [
       { title: "My Services", url: "/dashboard/modules", icon: Package },
       { title: "Browse Services", url: "/dashboard/services", icon: Store },
-      { title: "Run History", url: "/dashboard/pipeline-logs", icon: FileText },
     ],
   },
   {

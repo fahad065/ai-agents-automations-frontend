@@ -11,7 +11,6 @@ import {
   MessageCircle, ArrowRight,
 } from "lucide-react";
 import { toast } from "sonner";
-import { EditModuleModal } from "./edit-module-modal";
 import { PipelineStatusWidget } from "./pipeline-status-widget";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -422,7 +421,7 @@ const trialDaysLeft = (iso?: string) =>
 // Chatbot docs) next to agents and automations (UserModule docs). Adding a
 // new service happens on /dashboard/services (Browse Services).
 export function MyModulesPage() {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [agents, setAgents] = useState<UserModule[]>([]);
@@ -431,8 +430,6 @@ export function MyModulesPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [kindFilter, setKindFilter] = useState<"all" | "chatbot" | "pipeline">("all");
-  const [editModule, setEditModule] = useState<UserModule | null>(null);
-  const [runningModuleId, setRunningModuleId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<UserModule | null>(null);
   const [deleteBot, setDeleteBot] = useState<MyChatbot | null>(null);
 
@@ -480,18 +477,6 @@ export function MyModulesPage() {
       toast.error("Failed to delete chatbot");
     }
     setDeleteBot(null);
-  };
-
-  const handleRunNow = async (id: string) => {
-    try {
-      setRunningModuleId(id);
-      await api.post(`/userservices/${id}/run`);
-      toast.success("Pipeline started! Takes 15-25 min. You'll get a notification when done.");
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || "Failed to start pipeline");
-    } finally {
-      setRunningModuleId(null);
-    }
   };
 
   const q = search.toLowerCase();
@@ -667,14 +652,14 @@ export function MyModulesPage() {
                   <PipelineStatusWidget
                     userModuleId={module._id}
                     colors={colors}
-                    onRunNow={() => setEditModule(module)}
+                    onRunNow={() => router.push(`/dashboard/modules/${module._id}`)}
                   />
                 </div>
 
                 {/* Configure & Run button + pause + delete */}
                 <div className="flex items-stretch gap-1.5">
-                  <Button onClick={() => setEditModule(module)} className="flex-1 gap-1.5 text-xs">
-                    <Settings2 size={13} /> Configure & Run
+                  <Button onClick={() => router.push(`/dashboard/modules/${module._id}`)} className="flex-1 gap-1.5 text-xs" data-testid="open-service">
+                    <Settings2 size={13} /> Open
                   </Button>
                   <Button
                     variant="outline"
@@ -701,17 +686,6 @@ export function MyModulesPage() {
         </div>
       )}
 
-      {/* Edit module modal */}
-      {editModule && (
-        <EditModuleModal
-          module={editModule}
-          onClose={() => setEditModule(null)}
-          onSaved={fetchModules}
-          onRunNow={() => handleRunNow(editModule._id)}
-          colors={colors}
-          isDark={isDark}
-        />
-      )}
 
       <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <AlertDialogContent>

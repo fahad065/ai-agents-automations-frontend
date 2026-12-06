@@ -773,6 +773,9 @@ This is a *different* thing from the backend's Sentry wiring — that one only e
 
 **Live in production as of 2026-09-29** — the user set `NEXT_PUBLIC_SENTRY_DSN` on Vercel (same DSN value as the backend's `SENTRY_DSN`) and confirmed the redeploy succeeded. Client-side error tracking is genuinely capturing now — a real React crash or unhandled promise rejection in a visitor's browser will show up in the Sentry dashboard tagged with the logged-in user's id (via `SentryUserSync`) where one exists. Still optional, not done: `SENTRY_AUTH_TOKEN`/`SENTRY_ORG`/`SENTRY_PROJECT` on Vercel for readable (non-minified) stack traces — without them source maps are silently skipped at build time, which doesn't break anything but means a real error's stack trace points at minified bundle positions rather than the original `.tsx` source.
 
+## Agents & automations in the dashboard (2026-12-06)
+Every subscribed agent/automation has its own page, `/dashboard/modules/[id]` (`service-detail-page.tsx`), opened from My Services: Overview · Settings · Runs · Billing, vertical-nav tabs. Runs (status, steps, log, run again) live only there — there is no Run History page any more (`/dashboard/pipeline-logs` redirects). Billing everywhere uses `subscription-billing-tab.tsx` (chatbots: `/chatbots/:id`, PUT pricing; agents/automations: `/userservices/:id`, PATCH pricing). Each new automation adds its own tabs to this page (e.g. the document tracker's Documents / Import / Reminders).
+
 ## What is next to build
 1. ~~Dashboard chatbot module~~ ✅ done — creation, knowledge base, channels, conversations, analytics all live
 2. ~~Chatbot pricing/billing~~ ✅ done — Billing tab, admin-set per-deal pricing, manual bank-transfer flow

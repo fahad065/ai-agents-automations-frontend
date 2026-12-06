@@ -4,6 +4,15 @@ Newest entry first. Append, don't rewrite.
 
 ---
 
+## 2026-12-06 — One page per agent/automation (no Run History page); shared Billing tab; plans for automations
+
+- **My Services → Open** goes to `/dashboard/modules/[id]` (`service-detail-page.tsx`), vertical tabs like the chatbot page: Overview (stats, rename, Run now, Pause/Resume, Remove), Settings (schedule + custom instructions), Runs (this service's runs, live refresh while running, expandable log, Run again), Billing. The **Run History** sidebar item and `pipeline-logs-page.tsx` are gone (`/dashboard/pipeline-logs` redirects to My Services); `edit-module-modal.tsx` is replaced by the Settings tab. Dashboard run links open the service's Runs tab.
+- **`subscription-billing-tab.tsx`** — one Billing tab for chatbots and agents/automations (status, upgrade request, admin pricing + confirm buttons, pay-by-transfer, history + invoice download). The chatbot page's own BillingTab was removed and now uses it.
+- **Admin Service form:** Plans (One plan | Basic + Pro) for agents/automations, Custom plan (EN/AR); public agent/automation pages show Basic/Pro/Custom (`tiered-pricing.tsx`); /pricing shows "From". New Pipeline Type `document_tracker`, new niche Business Operations & Admin.
+- Dropped YouTube-era leftovers on the dashboard overview ("Videos Generated", podcast/marketing filter).
+
+---
+
 ## 2026-12-04 — YouTube/Instagram agent UI removed; agents/automations start from scratch
 
 Owner decision: remove all YouTube and Instagram agent code; new agents/automations are built from scratch (backend runs quick automation steps, the Python job service runs heavy jobs — see backend `ai/traces.md`).

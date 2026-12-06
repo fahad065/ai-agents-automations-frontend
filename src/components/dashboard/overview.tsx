@@ -10,9 +10,8 @@ import {
   Bot, Zap, Users, Package, TrendingUp,
   Eye, Trash2, FileText,
   ChevronLeft, ChevronRight,
-  CreditCard, Activity, Video, DollarSign, Key, MessageCircle, ExternalLink,
+  CreditCard, Activity, DollarSign, Key, MessageCircle, ExternalLink,
 } from "lucide-react";
-import { Combobox } from "@/components/ui/combobox";
 import { TrialBanner } from "./trial-banner";
 
 // ── Stat Card ─────────────────────────────────────────────────
@@ -208,7 +207,7 @@ export function DashboardOverview() {
   const [tableData, setTableData] = useState<any[]>([]);
   const [tableTotal, setTableTotal] = useState(0);
   const [tablePage, setTablePage] = useState(1);
-  const [tableType, setTableType] = useState("all");
+  const [tableType] = useState("all");
   const tableLimit = 5;
 
   const [chartData, setChartData] = useState({ agents: 0, automations: 0 });
@@ -431,14 +430,10 @@ export function DashboardOverview() {
               sub={`${adminStats.activeAgents} active`}
               icon={Bot} color="#7c3aed" loading={loading}
               onClick={() => router.push("/dashboard/customer-services")} />
-            <StatCard label="Videos Generated" value={loading ? "—" : adminStats.uploadedVideos}
-              sub={`${adminStats.successRate}% success rate`}
-              icon={Video} color="#ec4899" loading={loading}
-              onClick={() => router.push("/dashboard/pipeline-logs")} />
             <StatCard label="Pipeline Runs" value={loading ? "—" : adminStats.totalPipelines}
               sub={`${adminStats.failedPipelines} failed`}
               icon={TrendingUp} color="#a78bfa" loading={loading}
-              onClick={() => router.push("/dashboard/pipeline-logs")} />
+              onClick={() => router.push(isAdmin ? "/dashboard/customer-services" : "/dashboard/modules")} />
             <StatCard label="Total API Cost" value={loading ? "—" : `$${adminStats.totalApiCost?.toFixed(2)}`}
               sub="All users combined"
               icon={DollarSign} color="#f59e0b" loading={loading} />
@@ -485,7 +480,7 @@ export function DashboardOverview() {
             value={loading ? "—" : userStats.totalRuns}
             sub="Total runs"
             icon={TrendingUp} color="#22c55e" loading={loading}
-            onClick={() => router.push("/dashboard/pipeline-logs")} />
+            onClick={() => router.push(isAdmin ? "/dashboard/customer-services" : "/dashboard/modules")} />
         </div>
       )}
 
@@ -502,17 +497,7 @@ export function DashboardOverview() {
               {isAdmin ? "All Pipeline Runs" : "Recent Pipeline Runs"}
             </h2>
             <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-              <Combobox
-                value={tableType}
-                onChange={(v) => { setTableType(v); setTablePage(1); }}
-                options={[
-                  { value: "all", label: "All Types" },
-                  { value: "podcast", label: "Podcast" },
-                  { value: "marketing", label: "Marketing" },
-                ]}
-                className="min-w-[150px]"
-              />
-              <Link href="/dashboard/pipeline-logs" style={{ fontSize: "12px", color: "#a78bfa", textDecoration: "none", whiteSpace: "nowrap" }}>
+              <Link href={isAdmin ? "/dashboard/customer-services" : "/dashboard/modules"} style={{ fontSize: "12px", color: "#a78bfa", textDecoration: "none", whiteSpace: "nowrap" }}>
                 View all →
               </Link>
             </div>
@@ -586,7 +571,7 @@ export function DashboardOverview() {
                 </div>
                 <StatusBadge status={run.status} />
                 <div style={{ display: "flex", gap: "5px" }}>
-                  <Link href="/dashboard/pipeline-logs" title="View logs" style={{
+                  <Link href={run.agentId ? `/dashboard/modules/${run.agentId}?tab=runs` : "/dashboard/modules"} title="View logs" style={{
                     width: "26px", height: "26px", borderRadius: "6px",
                     border: `1px solid ${colors.border}`, background: colors.bg,
                     color: colors.textMuted, display: "flex", alignItems: "center", justifyContent: "center",
@@ -663,7 +648,6 @@ export function DashboardOverview() {
                     { label: "Total API Cost", value: `$${adminStats.totalApiCost?.toFixed(2)}`, color: "#f59e0b" },
                     { label: "Success Rate", value: `${adminStats.successRate}%`, color: "#22c55e" },
                     { label: "Failed Pipelines", value: adminStats.failedPipelines, color: "#ef4444" },
-                    { label: "Videos Generated", value: adminStats.uploadedVideos, color: "#7c3aed" },
                   ].map((item) => (
                     <div key={item.label} style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <span style={{ fontSize: "13px", color: colors.textMuted }}>{item.label}</span>

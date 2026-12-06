@@ -125,7 +125,7 @@ export function PipelineStatusWidget({ userModuleId, colors, onRunNow }: {
           <span style={{ fontSize: "11px", color: "#f59e0b", fontWeight: 600 }}>{pct}%</span>
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
             <span style={{ fontSize: "10px", color: colors.textMuted }}>{getLeft(step)}</span>
-            <button onClick={() => router.push("/dashboard/pipeline-logs")} style={{
+            <button onClick={() => router.push(`/dashboard/modules/${userModuleId}?tab=runs`)} style={{
               fontSize: "10px", color: "#a78bfa", background: "none",
               border: "none", cursor: "pointer", display: "flex", alignItems: "center", gap: "3px",
             }}>
@@ -165,7 +165,7 @@ export function PipelineStatusWidget({ userModuleId, colors, onRunNow }: {
               <ExternalLink size={11} /> Open
             </a>
           )}
-          <button onClick={() => router.push("/dashboard/pipeline-logs")} style={{
+          <button onClick={() => router.push(`/dashboard/modules/${userModuleId}?tab=runs`)} style={{
             display: "inline-flex", alignItems: "center", gap: "4px",
             padding: "5px 10px", borderRadius: "6px",
             background: colors.bg, border: `1px solid ${colors.border}`,
@@ -202,7 +202,7 @@ export function PipelineStatusWidget({ userModuleId, colors, onRunNow }: {
         }}>
           <RefreshCw size={10} /> Retry
         </button>
-        <button onClick={() => router.push("/dashboard/pipeline-logs")} style={{
+        <button onClick={() => router.push(`/dashboard/modules/${userModuleId}?tab=runs`)} style={{
           display: "inline-flex", alignItems: "center", gap: "4px",
           padding: "5px 10px", borderRadius: "6px",
           background: colors.bg, border: `1px solid ${colors.border}`,

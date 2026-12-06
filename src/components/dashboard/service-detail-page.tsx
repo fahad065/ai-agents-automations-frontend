@@ -1,0 +1,522 @@
+"use client";
+
+// One agent/automation the customer subscribed to — opened from My
+// Services. Everything about it lives here, in tabs (same vertical-nav
+// layout as the chatbot page): Overview, Settings, Runs (what ran, its
+// steps and log, run again) and Billing (same bank-transfer flow as
+// chatbots). Chatbots keep their own page at /dashboard/chatbots/[id].
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { toast } from "sonner";
+import {
+  ArrowLeft, CheckCircle2, ChevronDown, ChevronRight, CreditCard, ExternalLink, Info, Loader2, Pause, Play,
+  RefreshCw, Save, Settings2, Terminal, Trash2, XCircle,
+} from "lucide-react";
+import { api } from "@/lib/api";
+import { useAuthStore } from "@/store/auth.store";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
+import { Combobox } from "@/components/ui/combobox";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { cn } from "@/lib/utils";
+import { SubscriptionBillingTab } from "./subscription-billing-tab";
+
+interface ServiceRow {
+  _id: string;
+  name: string;
+  moduleName: string;
+  moduleType: "agent" | "automation";
+  status: string;
+  paused: boolean;
+  scheduleFrequency: string;
+  scheduleTime: string;
+  scheduleDays: string[];
+  customPrompt?: string;
+  useCustomPrompt?: boolean;
+  totalRuns: number;
+  totalCost: number;
+  lastRunAt?: string;
+  trialEndDate?: string;
+  nextRenewalDate?: string;
+  isFreeForever?: boolean;
+  plan?: { tier?: string; monthlyFee?: number; currency?: string };
+  userId?: string;
+  moduleId?: { name: string; slug: string; icon?: string; color?: string; capabilities?: string[] };
+}
+
+interface Run {
+  _id: string;
+  runId: string;
+  status: string;
+  currentStep?: number;
+  currentStepLabel?: string;
+  totalSteps?: number;
+  title?: string;
+  resultUrl?: string;
+  errorMessage?: string;
+  totalCost?: number;
+  createdAt: string;
+  completedAt?: string;
+  logs?: string[];
+}
+
+const TABS = [
+  { key: "overview", label: "Overview", icon: Info },
+  { key: "settings", label: "Settings", icon: Settings2 },
+  { key: "runs", label: "Runs", icon: Terminal },
+  { key: "billing", label: "Billing", icon: CreditCard },
+] as const;
+type TabKey = (typeof TABS)[number]["key"];
+
+const STATUS_PILL: Record<string, string> = {
+  active: "bg-[#22c55e]/10 text-[#22c55e]",
+  trial: "bg-[#f59e0b]/10 text-[#f59e0b]",
+  paused: "bg-muted text-muted-foreground",
+  expired: "bg-destructive/10 text-destructive",
+  suspended: "bg-muted text-muted-foreground",
+  cancelled: "bg-muted text-muted-foreground",
+};
+
+const RUN_PILL: Record<string, string> = {
+  completed: "bg-[#22c55e]/10 text-[#22c55e]",
+  complete: "bg-[#22c55e]/10 text-[#22c55e]",
+  running: "bg-[#f59e0b]/10 text-[#f59e0b]",
+  pending: "bg-[#f59e0b]/10 text-[#f59e0b]",
+  failed: "bg-destructive/10 text-destructive",
+};
+
+const fieldLabel = (t: string) => <Label className="mb-1.5 block text-xs font-medium text-muted-foreground">{t}</Label>;
+const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
+const fmtTime = (d?: string) => (d ? new Date(d).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
+
+function Card({ title, children, right }: { title: string; children: React.ReactNode; right?: React.ReactNode }) {
+  return (
+    <div className="mb-4 overflow-hidden rounded-xl border bg-card">
+      <div className="flex items-center justify-between gap-2 border-b px-5 py-3.5">
+        <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+        {right}
+      </div>
+      <div className="p-5">{children}</div>
+    </div>
+  );
+}
+
+export function ServiceDetailPage({ id }: { id: string }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { user } = useAuthStore();
+  const isAdmin = user?.role === "admin";
+  const [tab, setTab] = useState<TabKey>(() => {
+    const t = searchParams.get("tab");
+    return TABS.some((x) => x.key === t) ? (t as TabKey) : "overview";
+  });
+  const [svc, setSvc] = useState<ServiceRow | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const isOwner = !!svc && !!user && String(svc.userId) === String((user as any)._id);
+
+  // Strip ?tab= once read so a refresh doesn't fight the user's clicks.
+  useEffect(() => {
+    if (searchParams.get("tab")) router.replace(`/dashboard/modules/${id}`, { scroll: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await api.get(`/userservices/${id}`);
+      setSvc(res.data?.data || res.data);
+    } catch {
+      setNotFound(true);
+    }
+    setLoading(false);
+  }, [id]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const runNow = async () => {
+    setStarting(true);
+    try {
+      await api.post(`/userservices/${id}/run`);
+      toast.success("Started — follow it in the Runs tab.");
+      setTab("runs");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Couldn't start it");
+    }
+    setStarting(false);
+  };
+
+  const togglePause = async () => {
+    try {
+      const res = await api.patch(`/userservices/${id}/toggle`);
+      setSvc(res.data?.data || res.data);
+      toast.success((res.data?.paused ?? res.data?.data?.paused) ? "Paused" : "Resumed");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Couldn't change it");
+    }
+  };
+
+  const remove = async () => {
+    try {
+      await api.delete(`/userservices/${id}`);
+      toast.success("Service removed");
+      router.push("/dashboard/modules");
+    } catch {
+      toast.error("Failed to remove service");
+    }
+  };
+
+  if (loading) return <div className="p-15 text-center"><Loader2 size={24} className="mx-auto animate-spin text-primary" /></div>;
+  if (notFound || !svc) {
+    return (
+      <div className="rounded-xl border bg-card px-6 py-15 text-center">
+        <p className="mb-4 text-sm text-muted-foreground">This service doesn&apos;t exist or isn&apos;t yours.</p>
+        <Button nativeButton={false} render={<Link href="/dashboard/modules" />}>Back to My Services</Button>
+      </div>
+    );
+  }
+
+  const color = svc.moduleId?.color || "#7c3aed";
+  const pill = STATUS_PILL[svc.status] || STATUS_PILL.paused;
+
+  return (
+    <div>
+      {/* Header */}
+      <Link href="/dashboard/modules" className="mb-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground no-underline hover:text-foreground">
+        <ArrowLeft size={13} /> My Services
+      </Link>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border text-2xl" style={{ background: `${color}15`, borderColor: `${color}30` }}>
+            {svc.moduleId?.icon || "⚡"}
+          </div>
+          <div className="min-w-0">
+            <h1 className="truncate text-lg font-bold text-foreground">{svc.name}</h1>
+            <p className="text-xs text-muted-foreground">
+              {svc.moduleName} · <span className="capitalize">{svc.moduleType}</span> · {svc.plan?.tier === "pro" ? "Pro" : svc.plan?.tier === "custom" ? "Custom" : "Basic"} plan
+            </p>
+          </div>
+        </div>
+        <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold capitalize", pill)} data-testid="service-status">{svc.status}</span>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-[220px_1fr]">
+        <nav className="flex flex-row gap-1 overflow-x-auto rounded-xl border bg-card p-2 md:flex-col md:self-start md:overflow-visible">
+          {TABS.map(({ key, label, icon: Icon }) => (
+            <button key={key} onClick={() => setTab(key)} data-testid={`tab-${key}`}
+              className={cn("flex shrink-0 items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                tab === key ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/50 hover:text-foreground")}>
+              <Icon size={15} /> {label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="min-w-0">
+          {tab === "overview" && (
+            <OverviewTab svc={svc} isOwner={isOwner} starting={starting} onRun={runNow} onTogglePause={togglePause}
+              onDelete={() => setConfirmDelete(true)} onRename={(s) => setSvc(s)} />
+          )}
+          {tab === "settings" && <SettingsTab svc={svc} canEdit={isOwner} onSaved={setSvc} />}
+          {tab === "runs" && <RunsTab serviceId={id} canRun={isOwner} starting={starting} onRun={runNow} />}
+          {tab === "billing" && (
+            <SubscriptionBillingTab basePath={`/userservices/${id}`} pricingMethod="patch" isAdmin={isAdmin}
+              upgradeBlurb="Pro raises your limits and adds the extra features listed on this service's page." />
+          )}
+        </div>
+      </div>
+
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove this service?</AlertDialogTitle>
+            <AlertDialogDescription>&quot;{svc.name}&quot; will be cancelled and removed from My Services. This can&apos;t be undone.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={remove} className="bg-destructive text-white hover:bg-destructive/90">Remove</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+// ── Overview ────────────────────────────────────────────────
+function OverviewTab({ svc, isOwner, starting, onRun, onTogglePause, onDelete, onRename }: {
+  svc: ServiceRow; isOwner: boolean; starting: boolean;
+  onRun: () => void; onTogglePause: () => void; onDelete: () => void; onRename: (s: ServiceRow) => void;
+}) {
+  const [name, setName] = useState(svc.name);
+  const [saving, setSaving] = useState(false);
+  const [now] = useState(() => Date.now());
+  const trialDays = svc.status === "trial" && svc.trialEndDate
+    ? Math.max(0, Math.ceil((new Date(svc.trialEndDate).getTime() - now) / 86400000)) : null;
+
+  const saveName = async () => {
+    if (!name.trim() || name.trim() === svc.name) return;
+    setSaving(true);
+    try {
+      const res = await api.patch(`/userservices/${svc._id}`, { name: name.trim().slice(0, 120) });
+      onRename(res.data?.data || res.data);
+      toast.success("Name saved");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to save");
+    }
+    setSaving(false);
+  };
+
+  const stats = [
+    { label: trialDays !== null ? "Trial left" : "Next payment", value: svc.isFreeForever ? "Free" : trialDays !== null ? `${trialDays} day${trialDays === 1 ? "" : "s"}` : fmtDate(svc.nextRenewalDate) },
+    { label: "Runs", value: String(svc.totalRuns || 0) },
+    { label: "AI cost (your key)", value: `$${(svc.totalCost || 0).toFixed(2)}` },
+    { label: "Last run", value: fmtTime(svc.lastRunAt) },
+  ];
+
+  return (
+    <>
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {stats.map((s) => (
+          <div key={s.label} className="rounded-xl border bg-card px-4 py-3">
+            <p className="truncate text-sm font-bold text-foreground">{s.value}</p>
+            <p className="text-[11px] text-muted-foreground">{s.label}</p>
+          </div>
+        ))}
+      </div>
+
+      <Card title="Service">
+        <div className="mb-4">
+          {fieldLabel("Name")}
+          <div className="flex gap-2">
+            <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} disabled={!isOwner} />
+            {isOwner && (
+              <Button onClick={saveName} disabled={saving || !name.trim() || name.trim() === svc.name} className="gap-1.5">
+                {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Save
+              </Button>
+            )}
+          </div>
+        </div>
+        {svc.moduleId?.capabilities?.length ? (
+          <div className="flex flex-wrap gap-1.5">
+            {svc.moduleId.capabilities.map((c) => (
+              <span key={c} className="rounded-md border bg-background px-2 py-1 text-[11px] text-muted-foreground">{c}</span>
+            ))}
+          </div>
+        ) : null}
+      </Card>
+
+      {isOwner && (
+        <Card title="Actions">
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={onRun} disabled={starting || svc.paused} className="gap-1.5">
+              {starting ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />} Run now
+            </Button>
+            <Button variant="outline" onClick={onTogglePause} className="gap-1.5">
+              {svc.paused ? <><Play size={14} /> Resume</> : <><Pause size={14} /> Pause</>}
+            </Button>
+            <Button variant="outline" onClick={onDelete} className="gap-1.5 border-destructive/20 text-destructive hover:text-destructive">
+              <Trash2 size={14} /> Remove
+            </Button>
+          </div>
+          {svc.paused && <p className="mt-3 text-xs text-muted-foreground">Paused — scheduled runs are skipped until you resume.</p>}
+        </Card>
+      )}
+    </>
+  );
+}
+
+// ── Settings ────────────────────────────────────────────────
+const DAYS = [
+  { value: "1", label: "Mon" }, { value: "2", label: "Tue" }, { value: "3", label: "Wed" }, { value: "4", label: "Thu" },
+  { value: "5", label: "Fri" }, { value: "6", label: "Sat" }, { value: "0", label: "Sun" },
+];
+
+function SettingsTab({ svc, canEdit, onSaved }: { svc: ServiceRow; canEdit: boolean; onSaved: (s: ServiceRow) => void }) {
+  const [form, setForm] = useState({
+    scheduleFrequency: svc.scheduleFrequency || "manual",
+    scheduleTime: svc.scheduleTime || "08:00",
+    scheduleDays: svc.scheduleDays?.length ? svc.scheduleDays : ["1"],
+    useCustomPrompt: !!svc.useCustomPrompt,
+    customPrompt: svc.customPrompt || "",
+  });
+  const [saving, setSaving] = useState(false);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const res = await api.patch(`/userservices/${svc._id}`, { ...form, customPrompt: form.customPrompt.slice(0, 4000) });
+      onSaved(res.data?.data || res.data);
+      toast.success("Settings saved");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to save");
+    }
+    setSaving(false);
+  };
+
+  const toggleDay = (d: string) => setForm((f) => {
+    const days = f.scheduleDays.includes(d) ? f.scheduleDays.filter((x) => x !== d) : [...f.scheduleDays, d];
+    return { ...f, scheduleDays: days.length ? days : [d] };
+  });
+
+  return (
+    <>
+      <Card title="Schedule">
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <div>
+            {fieldLabel("How often it runs")}
+            <Combobox value={form.scheduleFrequency} onChange={(v) => setForm((f) => ({ ...f, scheduleFrequency: v || "manual" }))}
+              options={[{ value: "manual", label: "Only when I click Run now" }, { value: "daily", label: "Every day" }, { value: "weekly", label: "Weekly" }]} />
+          </div>
+          {form.scheduleFrequency !== "manual" && (
+            <div>
+              {fieldLabel("At (24-hour)")}
+              <Input type="time" value={form.scheduleTime} onChange={(e) => setForm((f) => ({ ...f, scheduleTime: e.target.value }))} />
+            </div>
+          )}
+        </div>
+        {form.scheduleFrequency === "weekly" && (
+          <div className="mt-3.5 flex flex-wrap gap-1.5">
+            {DAYS.map((d) => (
+              <button key={d.value} onClick={() => toggleDay(d.value)}
+                className={cn("rounded-md border px-3 py-1.5 text-xs font-semibold",
+                  form.scheduleDays.includes(d.value) ? "border-primary bg-primary/10 text-[#a78bfa]" : "bg-background text-muted-foreground")}>
+                {d.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      <Card title="Custom instructions" right={<Switch checked={form.useCustomPrompt} onCheckedChange={(v) => setForm((f) => ({ ...f, useCustomPrompt: !!v }))} disabled={!canEdit} />}>
+        <p className="mb-2 text-xs text-muted-foreground">Optional extra instructions for this service, used on every run.</p>
+        {form.useCustomPrompt && (
+          <Textarea rows={4} value={form.customPrompt} maxLength={4000} disabled={!canEdit}
+            onChange={(e) => setForm((f) => ({ ...f, customPrompt: e.target.value }))} placeholder="e.g. Keep every summary under 100 words." />
+        )}
+      </Card>
+
+      {canEdit && (
+        <div className="flex justify-end">
+          <Button onClick={save} disabled={saving} className="gap-2">
+            {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Save settings
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}
+
+// ── Runs ────────────────────────────────────────────────────
+function RunsTab({ serviceId, canRun, starting, onRun }: { serviceId: string; canRun: boolean; starting: boolean; onRun: () => void }) {
+  const [runs, setRuns] = useState<Run[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(1);
+  const [open, setOpen] = useState<string | null>(null);
+  const [logs, setLogs] = useState<Record<string, string[]>>({});
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await api.get("/pipeline-runs", { params: { userserviceId: serviceId, page, limit: 15 } });
+      const data = res.data?.data && Array.isArray(res.data.data) ? res.data : res.data?.data || res.data;
+      setRuns(data.data || []);
+      setPages(data.pages || 1);
+    } catch {
+      toast.error("Couldn't load runs");
+    }
+    setLoading(false);
+  }, [serviceId, page]);
+
+  useEffect(() => { load(); }, [load, starting]);
+
+  // Refresh every 10 s while something is still running.
+  const busy = runs.some((r) => r.status === "running" || r.status === "pending");
+  useEffect(() => {
+    if (!busy) return;
+    timer.current = setInterval(load, 10000);
+    return () => { if (timer.current) clearInterval(timer.current); };
+  }, [busy, load]);
+
+  const toggle = async (run: Run) => {
+    if (open === run.runId) { setOpen(null); return; }
+    setOpen(run.runId);
+    try {
+      const res = await api.get(`/pipeline-runs/${encodeURIComponent(run.runId)}`);
+      const full = res.data?.data || res.data;
+      setLogs((l) => ({ ...l, [run.runId]: full.logs || [] }));
+    } catch {
+      setLogs((l) => ({ ...l, [run.runId]: ["Couldn't load the log."] }));
+    }
+  };
+
+  return (
+    <Card title="Runs" right={
+      <div className="flex gap-2">
+        <Button size="sm" variant="outline" onClick={() => { setLoading(true); load(); }} className="gap-1.5"><RefreshCw size={13} /> Refresh</Button>
+        {canRun && <Button size="sm" onClick={onRun} disabled={starting} className="gap-1.5">{starting ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} Run now</Button>}
+      </div>
+    }>
+      {loading ? (
+        <div className="p-8 text-center"><Loader2 size={20} className="mx-auto animate-spin text-primary" /></div>
+      ) : runs.length === 0 ? (
+        <p className="p-6 text-center text-sm text-muted-foreground" data-testid="runs-empty">No runs yet.</p>
+      ) : (
+        <div className="flex flex-col gap-2" data-testid="runs-list">
+          {runs.map((r) => {
+            const isOpen = open === r.runId;
+            const running = r.status === "running" || r.status === "pending";
+            return (
+              <div key={r.runId} className="overflow-hidden rounded-lg border bg-background">
+                <button onClick={() => toggle(r)} className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left">
+                  {isOpen ? <ChevronDown size={14} className="shrink-0 text-muted-foreground" /> : <ChevronRight size={14} className="shrink-0 text-muted-foreground" />}
+                  {r.status === "failed" ? <XCircle size={15} className="shrink-0 text-destructive" />
+                    : running ? <Loader2 size={15} className="shrink-0 animate-spin text-[#f59e0b]" />
+                    : <CheckCircle2 size={15} className="shrink-0 text-[#22c55e]" />}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13px] font-medium text-foreground">
+                      {r.title || (running ? `Step ${r.currentStep || 1}${r.totalSteps ? `/${r.totalSteps}` : ""} · ${r.currentStepLabel || "Working"}` : r.status === "failed" ? "Run failed" : "Run")}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">{fmtTime(r.createdAt)}{r.totalCost ? ` · $${r.totalCost.toFixed(3)} AI cost` : ""}</p>
+                  </div>
+                  <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold capitalize", RUN_PILL[r.status] || "bg-muted text-muted-foreground")}>{r.status}</span>
+                </button>
+                {isOpen && (
+                  <div className="border-t px-3.5 py-3">
+                    {r.errorMessage && <p className="mb-2 rounded-md bg-destructive/8 px-3 py-2 text-xs text-destructive">{r.errorMessage}</p>}
+                    {r.resultUrl && /^https:\/\//.test(r.resultUrl) && (
+                      <a href={r.resultUrl} target="_blank" rel="noopener noreferrer" className="mb-2 inline-flex items-center gap-1 text-xs font-semibold text-[#a78bfa] no-underline">
+                        <ExternalLink size={12} /> Open the result
+                      </a>
+                    )}
+                    <pre className="max-h-72 overflow-auto rounded-md bg-[#0d0d0d] p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-[#d4d4d4]" data-testid="run-log">
+                      {logs[r.runId] === undefined ? "Loading…" : logs[r.runId].length ? logs[r.runId].join("\n") : "No log lines yet."}
+                    </pre>
+                    {r.status === "failed" && canRun && (
+                      <Button size="sm" variant="outline" onClick={onRun} disabled={starting} className="mt-2 gap-1.5"><RefreshCw size={13} /> Run again</Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {pages > 1 && (
+            <div className="mt-2 flex items-center justify-center gap-2">
+              <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</Button>
+              <span className="text-xs text-muted-foreground">Page {page} of {pages}</span>
+              <Button size="sm" variant="outline" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>Next</Button>
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
