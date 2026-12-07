@@ -402,7 +402,8 @@ export function DocumentsTab({ serviceId, canEdit, summary, reloadSummary }: {
                     {it.cancelByDate && <span className="text-muted-foreground"> · cancel by {fmtDay(it.cancelByDate)}</span>}
                   </p>
                   {it.extractionStatus === "pending" && <p className="mt-1 flex items-center gap-1 text-[11px] text-primary"><Loader2 size={11} className="animate-spin" /> Reading the dates…</p>}
-                  {it.extractionStatus === "failed" && <p className="mt-1 text-[11px] text-destructive">Couldn&apos;t read it: {it.extractionError || "try again or enter the dates by hand"}</p>}
+                  {/* Only while the details still need checking: once tracked, the owner has entered/confirmed them. */}
+                  {it.extractionStatus === "failed" && it.status === "needs_review" && <p className="mt-1 text-[11px] text-destructive">Couldn&apos;t read it: {it.extractionError || "try again or enter the dates by hand"}</p>}
                   {it.extractionStatus === "no_key" && it.status === "needs_review" && (
                     <p className="mt-1 text-[11px] text-muted-foreground">Add an OpenAI, Claude or Gemini key under API Keys to read files automatically — or enter the dates by hand.</p>
                   )}
