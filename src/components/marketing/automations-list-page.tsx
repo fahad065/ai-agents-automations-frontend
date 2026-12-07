@@ -140,13 +140,15 @@ export function AutomationsListPage() {
               {filtered.length} automation{filtered.length !== 1 ? "s" : ""} available
             </p>
 
-            <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(290px, 1fr))" }}>
+            {/* Every card is the same fixed size (290 × 320); long text is cut with "…" and the full text is on the detail page. */}
+            <div className="grid justify-center gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(0, 290px))" }} data-testid="automation-grid">
               {filtered.map((automation) => {
                 const isHovered = hovered === automation._id;
                 return (
                   <Link key={automation._id} href={`/automations/${automation.slug}`} className="no-underline" onMouseEnter={() => setHovered(automation._id)} onMouseLeave={() => setHovered(null)}>
                     <div
-                      className="flex h-full cursor-pointer flex-col rounded-[14px] border p-5.5 transition-all"
+                      className="flex h-[320px] w-full cursor-pointer flex-col overflow-hidden rounded-[14px] border p-5.5 transition-all"
+                      data-testid="automation-card"
                       style={{
                         background: isHovered ? `${automation.color}06` : undefined,
                         borderColor: isHovered ? automation.color + "30" : undefined,
@@ -173,34 +175,34 @@ export function AutomationsListPage() {
                         </span>
                       </div>
 
-                      <h2 className="mb-1.5 text-[15px] leading-tight font-bold text-foreground">
+                      <h2 className="mb-1.5 line-clamp-1 text-[15px] leading-tight font-bold text-foreground" title={automation.name}>
                         {(isAr && automation.name_ar) ? automation.name_ar : automation.name}
                       </h2>
 
                       {((isAr && automation.tagline_ar) ? automation.tagline_ar : automation.tagline) && (
-                        <p className="mb-2 text-xs font-medium" style={{ color: automation.color }}>
+                        <p className="mb-2 line-clamp-1 text-xs font-medium" style={{ color: automation.color }}>
                           {(isAr && automation.tagline_ar) ? automation.tagline_ar : automation.tagline}
                         </p>
                       )}
 
-                      <p className="mb-3.5 flex-1 text-xs leading-relaxed text-muted-foreground">
+                      <p className="mb-3.5 line-clamp-3 text-xs leading-relaxed text-muted-foreground">
                         {(isAr && automation.description_ar) ? automation.description_ar : automation.description}
                       </p>
 
                       {/* Capability tags */}
-                      <div className="mb-3.5 flex flex-wrap gap-1.25">
-                        {automation.capabilities.slice(0, 3).map((cap) => (
+                      <div className="mt-auto mb-3.5 flex h-5 gap-1.25 overflow-hidden">
+                        {automation.capabilities.slice(0, 2).map((cap) => (
                           <span
                             key={cap}
-                            className="rounded px-2 py-0.5 text-[10px]"
+                            className="max-w-[110px] shrink-0 truncate rounded px-2 py-0.5 text-[10px]"
                             style={{ background: `${automation.color}10`, color: automation.color, border: `1px solid ${automation.color}20` }}
                           >
                             {cap}
                           </span>
                         ))}
-                        {automation.capabilities.length > 3 && (
-                          <span className="rounded bg-secondary px-2 py-0.5 text-[10px] text-muted-foreground">
-                            +{automation.capabilities.length - 3}
+                        {automation.capabilities.length > 2 && (
+                          <span className="shrink-0 rounded bg-secondary px-2 py-0.5 text-[10px] text-muted-foreground">
+                            +{automation.capabilities.length - 2}
                           </span>
                         )}
                       </div>

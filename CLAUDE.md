@@ -780,6 +780,10 @@ Every subscribed agent/automation has its own page, `/dashboard/modules/[id]` (`
 
 **Document Expiry & Renewal Tracker** (`pipelineType === "document_tracker"`, built 2026-12-06) — `document-tracker-tabs.tsx`. The page swaps Settings for **Documents** (usage vs plan limits, state filters, search, upload files / a folder (`webkitdirectory`) / a ZIP (unpacked in the browser with `fflate`, ≤1,000 files, 25 MB each), 3 uploads at a time with retry on 429 and an early stop at a plan limit, HEIC → JPG via `lib/web-photo.ts`; per-row review/edit dialog (unclear dates highlighted, "Confirm & track"), Renewed dialog, open file (5-min link), read again, archive/restore, delete (AlertDialog), CSV export), **Import** (CSV/XLSX read in the browser by `lib/sheet-parse.ts` — own small XLSX reader on `fflate`, no SheetJS; columns auto-matched, the customer picks Day/Month/Year vs Month/Day/Year, never guessed; problems listed per row) and **Reminders** (time zone — set from the browser on first visit —, send hour, reminder days, weekly overdue, monthly report on Pro), plus **File reading** (the Runs tab: one quiet run per file). No "Run now". Email-in and drive sync are shown as "coming soon" on the Import tab.
 
+## Listing cards + dialogs (owner rules, 2026-12-07)
+- `/automations` cards are a fixed 290 × 320 px (`automations-list-page.tsx`): name and tagline one line, description three lines, at most 2 capability tags + "+N", all cut with "…"; the full text is on the detail page. New listing pages use the same rule.
+- Dialogs close only from their X / Cancel buttons (or Escape), never from a click outside: `ui/dialog.tsx` sets `disablePointerDismissal` by default (pass `false` to opt out).
+
 ## What is next to build
 1. ~~Dashboard chatbot module~~ ✅ done — creation, knowledge base, channels, conversations, analytics all live
 2. ~~Chatbot pricing/billing~~ ✅ done — Billing tab, admin-set per-deal pricing, manual bank-transfer flow
