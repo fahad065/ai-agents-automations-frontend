@@ -262,14 +262,16 @@ export function ChatbotsPage() {
             </p>
           </div>
 
-          <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(290px, 1fr))" }}>
+          {/* Every card is the same fixed size; long text is cut with "…" and the full text is on the detail page. */}
+            <div className="grid justify-center gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(0, 290px))" }} data-testid="chatbot-grid">
             {templates.map((t) => {
               const isHovered = hoveredTemplate === t._id;
               return (
                 <Link
                   key={t._id}
                   href={`/chatbots/${t.slug}`}
-                  className="block rounded-2xl border p-6 no-underline transition-colors"
+                  className="flex h-[250px] w-full flex-col overflow-hidden rounded-2xl border p-6 no-underline transition-colors"
+                  data-testid="chatbot-card"
                   style={{ borderColor: isHovered ? t.color + "40" : undefined }}
                   onMouseEnter={() => setHoveredTemplate(t._id)}
                   onMouseLeave={() => setHoveredTemplate(null)}
@@ -279,18 +281,18 @@ export function ChatbotsPage() {
                       className="flex size-11 shrink-0 items-center justify-center rounded-xl text-[28px]"
                       style={{ background: t.color + "12" }}
                     >{t.icon}</span>
-                    <div>
-                      <p className="mb-1 text-sm font-bold text-foreground">
+                    <div className="min-w-0">
+                      <p className="mb-1 line-clamp-1 text-sm font-bold text-foreground" title={t.name}>
                         {(isAr && t.name_ar) ? t.name_ar : t.name}
                       </p>
-                      <div className="flex flex-wrap gap-1">
+                      <div className="flex h-5 gap-1 overflow-hidden">
                         {t.capabilities?.slice(0, 2).map(tag => (
-                          <span key={tag} className="rounded px-1.75 py-0.5 text-[10px] font-semibold" style={{ background: t.color + "12", color: t.color }}>{tag}</span>
+                          <span key={tag} className="max-w-[95px] shrink-0 truncate rounded px-1.75 py-0.5 text-[10px] font-semibold" style={{ background: t.color + "12", color: t.color }}>{tag}</span>
                         ))}
                       </div>
                     </div>
                   </div>
-                  <p className={cn("text-[13px] leading-relaxed text-muted-foreground", t.demoVideoUrl ? "mb-4" : "mb-0")}>
+                  <p className="mb-4 line-clamp-3 text-[13px] leading-relaxed text-muted-foreground">
                     {(isAr && t.description_ar) ? t.description_ar : t.description}
                   </p>
                   {t.demoVideoUrl && (
@@ -300,7 +302,7 @@ export function ChatbotsPage() {
                         e.stopPropagation();
                         setDemoVideo({ url: t.demoVideoUrl!, title: (isAr && t.name_ar) ? t.name_ar : t.name });
                       }}
-                      className="flex w-full items-center gap-1.75 rounded-[9px] border px-3 py-2.25 text-[12.5px] font-semibold transition-colors"
+                      className="mt-auto flex w-full items-center gap-1.75 rounded-[9px] border px-3 py-2.25 text-[12.5px] font-semibold transition-colors"
                       style={{ background: t.color + "10", borderColor: `${t.color}30`, color: t.color }}
                     >
                       <span className="flex size-5 shrink-0 items-center justify-center rounded-full" style={{ background: t.color }}>

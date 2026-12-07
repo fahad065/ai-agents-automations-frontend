@@ -153,7 +153,8 @@ export function AgentsListPage() {
               {filtered.length} agent{filtered.length !== 1 ? "s" : ""} available
             </p>
 
-            <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))" }}>
+            {/* Every card is the same fixed size; long text is cut with "…" and the full text is on the detail page. */}
+            <div className="grid justify-center gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(0, 290px))" }} data-testid="agent-grid">
               {filtered.map((agent) => {
                 const isHovered = hovered === agent._id;
                 return (
@@ -165,7 +166,8 @@ export function AgentsListPage() {
                     onMouseLeave={() => setHovered(null)}
                   >
                     <div
-                      className="flex h-full cursor-pointer flex-col rounded-[14px] border p-5.5 transition-all"
+                      className="flex h-[340px] w-full cursor-pointer flex-col overflow-hidden rounded-[14px] border p-5.5 transition-all"
+                      data-testid="agent-card"
                       style={{
                         background: isHovered ? `${agent.color}06` : undefined,
                         borderColor: isHovered ? agent.color + "30" : undefined,
@@ -192,30 +194,30 @@ export function AgentsListPage() {
                         </span>
                       </div>
 
-                      <h2 className="mb-1.5 text-[17px] font-bold text-foreground">
+                      <h2 className="mb-1.5 line-clamp-1 text-[17px] font-bold text-foreground" title={agent.name}>
                         {(isAr && agent.name_ar) ? agent.name_ar : agent.name}
                       </h2>
 
                       {((isAr && agent.tagline_ar) ? agent.tagline_ar : agent.tagline) && (
-                        <p className="mb-2.5 text-[13px] font-medium" style={{ color: agent.color }}>
+                        <p className="mb-2.5 line-clamp-1 text-[13px] font-medium" style={{ color: agent.color }}>
                           {(isAr && agent.tagline_ar) ? agent.tagline_ar : agent.tagline}
                         </p>
                       )}
 
-                      <p className="mb-4 text-[13px] leading-relaxed text-muted-foreground">
+                      <p className="mb-4 line-clamp-3 text-[13px] leading-relaxed text-muted-foreground">
                         {(isAr && agent.description_ar) ? agent.description_ar : agent.description}
                       </p>
 
                       {/* Capabilities */}
-                      <div className="mb-4.5 flex flex-wrap gap-1.5">
-                        {agent.capabilities.slice(0, 3).map((cap) => (
-                          <span key={cap} className="rounded-full border bg-secondary px-2 py-0.75 text-[11px] text-muted-foreground">
+                      <div className="mt-auto mb-4.5 flex h-6 gap-1.5 overflow-hidden">
+                        {agent.capabilities.slice(0, 2).map((cap) => (
+                          <span key={cap} className="max-w-[92px] shrink-0 truncate rounded-full border bg-secondary px-2 py-0.75 text-[11px] text-muted-foreground">
                             {cap}
                           </span>
                         ))}
-                        {agent.capabilities.length > 3 && (
-                          <span className="rounded-full border bg-secondary px-2 py-0.75 text-[11px] text-muted-foreground">
-                            +{agent.capabilities.length - 3} more
+                        {agent.capabilities.length > 2 && (
+                          <span className="shrink-0 rounded-full border bg-secondary px-2 py-0.75 text-[11px] text-muted-foreground">
+                            +{agent.capabilities.length - 2}
                           </span>
                         )}
                       </div>
