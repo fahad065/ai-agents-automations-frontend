@@ -4,6 +4,12 @@ Newest entry first. Append, don't rewrite.
 
 ---
 
+## 2026-12-08 — AI key card on every agent/automation page
+
+Overview tab of `/dashboard/modules/[id]` gained an "AI key" card: pick Automatic or OpenAI / Claude / Gemini for this service (saves at once), see which providers have a key, add a missing one inline. Tracker rows show the backend's provider-specific "no key" message. Covered by the backend tracker e2e (65/65).
+
+---
+
 ## 2026-12-06 — Document tracker tabs on the service page
 
 `document-tracker-tabs.tsx` (Documents / Import / Reminders) shown on `/dashboard/modules/[id]` when the subscription's `pipelineType` is `document_tracker`; Settings and Run now hidden; Runs renamed "File reading". Bulk upload (files, folder, ZIP via `fflate@0.8.2`, pinned), spreadsheet import (`lib/sheet-parse.ts`: CSV + a small XLSX reader, no SheetJS — its npm build has known vulnerabilities), review/renew dialogs, reminder settings, browser time zone saved on first visit. Covered by the backend's `test/e2e/tracker-e2e.cjs` (59/59).

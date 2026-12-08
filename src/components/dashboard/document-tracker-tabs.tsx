@@ -405,7 +405,7 @@ export function DocumentsTab({ serviceId, canEdit, summary, reloadSummary }: {
                   {/* Only while the details still need checking: once tracked, the owner has entered/confirmed them. */}
                   {it.extractionStatus === "failed" && it.status === "needs_review" && <p className="mt-1 text-[11px] text-destructive">Couldn&apos;t read it: {it.extractionError || "try again or enter the dates by hand"}</p>}
                   {it.extractionStatus === "no_key" && it.status === "needs_review" && (
-                    <p className="mt-1 text-[11px] text-muted-foreground">Add an OpenAI, Claude or Gemini key under API Keys to read files automatically — or enter the dates by hand.</p>
+                    <p className="mt-1 text-[11px] text-muted-foreground" data-testid="tracker-no-key">{it.extractionError || "Add an OpenAI, Claude or Gemini key under API Keys to read files automatically — or enter the dates by hand."}</p>
                   )}
                   {it.status === "needs_review" && it.ambiguous.length > 0 && (
                     <p className="mt-1 flex items-center gap-1 text-[11px] text-[#d97706]"><AlertTriangle size={11} /> Check: {it.ambiguous.join(", ")}</p>

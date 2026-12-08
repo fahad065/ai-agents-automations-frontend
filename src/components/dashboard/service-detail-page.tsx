@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import { SubscriptionBillingTab } from "./subscription-billing-tab";
+import { ApiKeyDialog, PROVIDERS } from "./api-key-dialog";
 import { DocumentsTab, ImportTab, RemindersTab, useTrackerSummary } from "./document-tracker-tabs";
 
 interface ServiceRow {
@@ -45,6 +46,7 @@ interface ServiceRow {
   scheduleDays: string[];
   customPrompt?: string;
   useCustomPrompt?: boolean;
+  aiProvider?: "auto" | "openai" | "anthropic" | "gemini";
   totalRuns: number;
   totalCost: number;
   lastRunAt?: string;
@@ -336,6 +338,8 @@ function OverviewTab({ svc, isOwner, canRun, starting, onRun, onTogglePause, onD
         ) : null}
       </Card>
 
+      <AiKeyCard svc={svc} canEdit={isOwner} onSaved={onRename} />
+
       {isOwner && (
         <Card title="Actions">
           <div className="flex flex-wrap gap-2">
@@ -567,4 +571,88 @@ function TrackerTabs({ tab, serviceId, canEdit }: { tab: TabKey; serviceId: stri
   if (tab === "import") return <ImportTab serviceId={serviceId} canEdit={canEdit} summary={summary} onImported={reload} />;
   return <RemindersTab serviceId={serviceId} canEdit={canEdit} summary={summary}
     onSaved={(settings) => setSummary((s) => (s ? { ...s, settings, timezoneSet: true } : s))} />;
+}
+
+// ── Which AI key this service uses ──────────────────────────
+// One key per provider per account (API Keys page); each service picks which
+// provider it uses. "Automatic" = the first key on file, OpenAI → Claude → Gemini.
+const AI_CHOICES = ["openai", "anthropic", "gemini"] as const;
+const AI_NAMES: Record<string, string> = { openai: "OpenAI", anthropic: "Claude", gemini: "Gemini" };
+
+function AiKeyCard({ svc, canEdit, onSaved }: { svc: ServiceRow; canEdit: boolean; onSaved: (s: ServiceRow) => void }) {
+  const { user } = useAuthStore();
+  const isAdmin = user?.role === "admin";
+  const [keys, setKeys] = useState<string[] | null>(null);
+  const [value, setValue] = useState<string>(svc.aiProvider || "auto");
+  const [saving, setSaving] = useState(false);
+  const [adding, setAdding] = useState(false);
+
+  const loadKeys = useCallback(async () => {
+    try {
+      // Always the OWNER's keys (an admin looking at a client's service needs the client's).
+      const res = await api.get("/api-keys", { params: isAdmin && svc.userId ? { userId: svc.userId } : {} });
+      const list = res.data?.data || res.data || [];
+      setKeys(list.filter((k: { status?: string }) => k.status !== "inactive").map((k: { provider: string }) => k.provider));
+    } catch {
+      setKeys([]);
+    }
+  }, [isAdmin, svc.userId]);
+  useEffect(() => { loadKeys(); }, [loadKeys]);
+
+  const has = (p: string) => !!keys?.includes(p);
+  const firstOnFile = AI_CHOICES.find(has);
+  const options = [
+    { value: "auto", label: `Automatic${firstOnFile ? ` — uses ${AI_NAMES[firstOnFile]}` : ""}` },
+    ...AI_CHOICES.map((p) => ({
+      value: p,
+      label: `${AI_NAMES[p]} · ${keys === null ? "…" : has(p) ? "key added" : "no key yet"}`,
+      icon: PROVIDERS.find((x) => x.provider === p)?.icon,
+    })),
+  ];
+
+  const save = async (next: string) => {
+    const v = next || "auto";
+    const prev = value;
+    setValue(v);
+    setSaving(true);
+    try {
+      const res = await api.patch(`/userservices/${svc._id}`, { aiProvider: v });
+      onSaved(res.data?.data || res.data);
+      toast.success(v === "auto" ? "This service now uses your first AI key on file" : `This service now uses your ${AI_NAMES[v]} key`);
+    } catch (err: any) {
+      setValue(prev);
+      toast.error(err?.response?.data?.message || "Couldn't change the AI key");
+    }
+    setSaving(false);
+  };
+
+  const missing = value !== "auto" && keys !== null && !has(value) ? value : null;
+  const noneAtAll = value === "auto" && keys !== null && !firstOnFile;
+
+  return (
+    <Card title="AI key" right={saving ? <Loader2 size={14} className="animate-spin text-muted-foreground" /> : null}>
+      <p className="mb-3 text-xs text-muted-foreground">
+        Which of your own AI keys this service uses. Usage is billed by that provider to you — LogicMate never adds a charge.
+      </p>
+      <div className="max-w-sm" data-testid="ai-key-picker">
+        <Combobox value={value} onChange={save} options={options} disabled={!canEdit || saving} placeholder="Automatic" />
+      </div>
+      {(missing || noneAtAll) && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-[#f59e0b]/30 bg-[#f59e0b]/8 px-3 py-2 text-xs text-[#b45309]" data-testid="ai-key-missing">
+          <span>{missing ? `There's no ${AI_NAMES[missing]} key on this account yet.` : "No OpenAI, Claude or Gemini key on this account yet."}</span>
+          {canEdit || isAdmin ? (
+            <Button size="sm" variant="outline" onClick={() => setAdding(true)} className="h-7 text-xs">Add {missing ? AI_NAMES[missing] : "a"} key</Button>
+          ) : null}
+        </div>
+      )}
+      <ApiKeyDialog
+        open={adding}
+        onClose={() => setAdding(false)}
+        onSaved={() => { setAdding(false); loadKeys(); }}
+        defaultProvider={missing || "openai"}
+        ownerId={isAdmin && svc.userId && String(svc.userId) !== String((user as any)?._id) ? String(svc.userId) : undefined}
+        notice="Saved encrypted on this account and used only for this account's services."
+      />
+    </Card>
+  );
 }
