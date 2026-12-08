@@ -783,6 +783,8 @@ Every subscribed agent/automation has its own page, `/dashboard/modules/[id]` (`
 
 **AI cost on the Overview (2026-12-08):** stats show Files read (tracker) / Runs, **AI cost (your key)** and **AI cost this month** from `svc.usage` (backend counts the run records), formatted to 3 decimals under $1 (`fmtCost` — a read is about a cent); a note below says it's an estimate (tokens × list price) charged to the owner's own key and the provider's billing page has the exact amount.
 
+**My Services card (2026-12-08):** `modules-page.tsx` `cardStats()` — Runs (Files read for the tracker) and AI cost from `usage`, 3 decimals under $1; the tracker shows "Reminders (<city>) · Daily 9:15 PM" from `trackerReminder` instead of the agent schedule, and its pause button says "Pause reminders".
+
 **AI key per service (2026-12-08):** every agent/automation's Overview tab has an **AI key** card (`AiKeyCard` in `service-detail-page.tsx`): Automatic (first key on file, OpenAI → Claude → Gemini) or a specific provider, each marked "key added / no key yet" from the owner's `GET /api-keys`; changing it saves at once (`PATCH /userservices/:id {aiProvider}`); a chosen provider without a key shows a warning with an inline **Add key** (`ApiKeyDialog`). Chatbots keep their own picker (Overview → AI Model).
 
 ## Listing cards + dialogs (owner rules, 2026-12-07)

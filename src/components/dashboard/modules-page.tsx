@@ -38,6 +38,10 @@ interface UserModule {
   useCustomPrompt?: boolean;
   totalRuns?: number;
   totalCost?: number;
+  // Counted from the run records (document tracker: its file reads).
+  usage?: { runs: number; cost: number };
+  // Document tracker only: its daily reminder time, in its own time zone.
+  trackerReminder?: { hour: number; minute: number; timezone: string };
   createdAt: string;
   moduleId?: {
     name: string; slug: string;
@@ -494,6 +498,25 @@ export function MyModulesPage() {
   });
   const total = filtered.length + filteredBots.length;
 
+  const clock = (h: number, m: number) => `${h === 0 ? 12 : h > 12 ? h - 12 : h}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
+  // Small AI costs need more than 2 decimals: one document read is about a cent.
+  const fmtCost = (n: number) => (!n ? "$0.00" : n < 0.001 ? "< $0.001" : n < 1 ? `$${n.toFixed(3)}` : `$${n.toFixed(2)}`);
+
+  // The card's three numbers. The document tracker has no run schedule: it
+  // reads files as they're added and sends reminders at its own local time.
+  const cardStats = (module: UserModule) => {
+    const tracker = module.pipelineType === "document_tracker";
+    const r = module.trackerReminder;
+    const place = r?.timezone ? r.timezone.split("/").pop()!.replace(/_/g, " ") : "";
+    return [
+      { label: tracker ? "Files read" : "Runs", value: String(module.usage?.runs ?? module.totalRuns ?? 0), testId: "card-runs" },
+      { label: "AI cost", value: fmtCost(module.usage?.cost ?? module.totalCost ?? 0), testId: "card-cost" },
+      tracker
+        ? { label: place ? `Reminders (${place})` : "Reminders", value: r ? `Daily ${clock(r.hour, r.minute)}` : "—", testId: "card-reminders" }
+        : { label: "Schedule", value: formatSchedule(module), testId: "card-schedule" },
+    ];
+  };
+
   // Format schedule display
   const formatSchedule = (module: UserModule) => {
     if (!module.scheduleFrequency || module.scheduleFrequency === "manual") return "Manual";
@@ -635,14 +658,10 @@ export function MyModulesPage() {
 
                 {/* Stats row */}
                 <div className="mb-3 flex gap-1.5">
-                  {[
-                    { label: "Runs", value: module.totalRuns ?? 0 },
-                    { label: "Spent", value: `$${(module.totalCost || 0).toFixed(2)}` },
-                    { label: "Schedule", value: formatSchedule(module) },
-                  ].map((s, i) => (
-                    <div key={i} className="flex-1 rounded-md border bg-background px-2 py-1.5 text-center">
+                  {cardStats(module).map((s, i) => (
+                    <div key={i} className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1.5 text-center" data-testid={s.testId}>
                       <p className="overflow-hidden text-[11px] font-bold text-ellipsis whitespace-nowrap text-foreground">{s.value}</p>
-                      <p className="text-[10px] text-muted-foreground">{s.label}</p>
+                      <p className="overflow-hidden text-[10px] text-ellipsis whitespace-nowrap text-muted-foreground" title={s.label}>{s.label}</p>
                     </div>
                   ))}
                 </div>
@@ -665,7 +684,9 @@ export function MyModulesPage() {
                     variant="outline"
                     size="icon"
                     onClick={() => toggleModule(module._id)}
-                    title={["active", "trial"].includes(module.status) ? "Pause" : "Resume"}
+                    title={module.pipelineType === "document_tracker"
+                      ? (["active", "trial"].includes(module.status) ? "Pause reminders" : "Resume reminders")
+                      : (["active", "trial"].includes(module.status) ? "Pause" : "Resume")}
                     className={["active", "trial"].includes(module.status) ? "text-[#f59e0b]" : "text-[#22c55e]"}
                   >
                     {["active", "trial"].includes(module.status) ? <Pause size={13} /> : <Play size={13} />}

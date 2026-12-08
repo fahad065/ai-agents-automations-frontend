@@ -4,6 +4,11 @@ Newest entry first. Append, don't rewrite.
 
 ---
 
+## 2026-12-08 — My Services card: tracker reminder time, files read, AI cost
+- The card showed the agent schedule (22:30 default) for the tracker; it now shows the tracker's own reminder time and time zone, files read and AI cost from `usage`.
+
+---
+
 ## 2026-12-08 — AI cost on the Overview tab
 - Overview stats: Files read / Runs, AI cost (your key), AI cost this month, from `usage` on `GET /userservices/:id`. Costs under $1 show 3 decimals. A note explains it is an estimate charged to the owner's own key.
 
