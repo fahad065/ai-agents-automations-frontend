@@ -50,6 +50,8 @@ interface ServiceRow {
   totalRuns: number;
   totalCost: number;
   lastRunAt?: string;
+  // Counted from the run records (file reads included); cost is tokens x list price.
+  usage?: { runs: number; failed: number; runsThisMonth: number; cost: number; costThisMonth: number };
   trialEndDate?: string;
   nextRenewalDate?: string;
   isFreeForever?: boolean;
@@ -112,6 +114,8 @@ const RUN_PILL: Record<string, string> = {
 
 const fieldLabel = (t: string) => <Label className="mb-1.5 block text-xs font-medium text-muted-foreground">{t}</Label>;
 const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
+// Small AI costs need more than 2 decimals: one document read is about a cent.
+const fmtCost = (n: number) => (!n ? "$0.00" : n < 0.001 ? "< $0.001" : n < 1 ? `$${n.toFixed(3)}` : `$${n.toFixed(2)}`);
 const fmtTime = (d?: string) => (d ? new Date(d).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
 
 function Card({ title, children, right }: { title: string; children: React.ReactNode; right?: React.ReactNode }) {
@@ -299,23 +303,31 @@ function OverviewTab({ svc, isOwner, canRun, starting, onRun, onTogglePause, onD
     setSaving(false);
   };
 
-  const stats = [
+  const isTrackerSvc = svc.pipelineType === "document_tracker";
+  const stats: { label: string; value: string; testId?: string }[] = [
     { label: trialDays !== null ? "Trial left" : "Next payment", value: svc.isFreeForever ? "Free" : trialDays !== null ? `${trialDays} day${trialDays === 1 ? "" : "s"}` : fmtDate(svc.nextRenewalDate) },
-    { label: "Runs", value: String(svc.totalRuns || 0) },
-    { label: "AI cost (your key)", value: `$${(svc.totalCost || 0).toFixed(2)}` },
-    { label: "Last run", value: fmtTime(svc.lastRunAt) },
+    { label: isTrackerSvc ? "Files read" : "Runs", value: String(svc.usage?.runs ?? svc.totalRuns ?? 0), testId: "runs-count" },
+    { label: "AI cost (your key)", value: fmtCost(svc.usage?.cost ?? svc.totalCost ?? 0), testId: "ai-cost-total" },
+    { label: "AI cost this month", value: fmtCost(svc.usage?.costThisMonth ?? 0), testId: "ai-cost-month" },
   ];
 
   return (
     <>
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {stats.map((s) => (
-          <div key={s.label} className="rounded-xl border bg-card px-4 py-3">
+          <div key={s.label} className="rounded-xl border bg-card px-4 py-3" data-testid={s.testId}>
             <p className="truncate text-sm font-bold text-foreground">{s.value}</p>
             <p className="text-[11px] text-muted-foreground">{s.label}</p>
           </div>
         ))}
       </div>
+
+      <p className="-mt-2 mb-4 text-[11px] text-muted-foreground" data-testid="ai-cost-note">
+        AI cost is an estimate: each {isTrackerSvc ? "file read" : "run"} reports the tokens it used, priced at the provider&apos;s list price.
+        It&apos;s charged to your own AI key — your provider&apos;s billing page shows the exact amount.
+        {svc.usage?.runs ? ` ${svc.usage.runsThisMonth} this month${svc.usage.failed ? `, ${svc.usage.failed} failed (a read refused before the AI call costs nothing)` : ""}.` : ""}
+        {svc.lastRunAt ? ` Last ${isTrackerSvc ? "read" : "run"}: ${fmtTime(svc.lastRunAt)}.` : ""}
+      </p>
 
       <Card title="Service">
         <div className="mb-4">

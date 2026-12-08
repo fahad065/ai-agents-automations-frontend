@@ -4,6 +4,11 @@ Newest entry first. Append, don't rewrite.
 
 ---
 
+## 2026-12-08 — AI cost on the Overview tab
+- Overview stats: Files read / Runs, AI cost (your key), AI cost this month, from `usage` on `GET /userservices/:id`. Costs under $1 show 3 decimals. A note explains it is an estimate charged to the owner's own key.
+
+---
+
 ## 2026-12-08 — File reading: "What the AI read" table
 - Opening a tracker read on the File reading tab now shows the captured details (document, type, holder, number/ID, issuer, issue/expiry/renewal dates, notice period, auto-renew; provider, model, confidence) above the log. Unsure fields show "Not sure — please check". Backend route `GET /document-tracker/:sid/reads/:runId`.
 
