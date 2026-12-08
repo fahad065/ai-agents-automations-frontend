@@ -859,7 +859,7 @@ export function ImportTab({ serviceId, canEdit, summary, onImported }: {
 }
 
 // ── Reminders tab ───────────────────────────────────────────────────────
-const PRESET_DAYS = [180, 120, 90, 60, 45, 30, 14, 7, 3, 1, 0];
+const PRESET_DAYS = [180, 120, 90, 60, 45, 30, 15, 7, 3, 1, 0];
 
 export function RemindersTab({ serviceId, canEdit, summary, onSaved }: {
   serviceId: string; canEdit: boolean; summary: TrackerSummary | null; onSaved: (s: TrackerSettings) => void;
@@ -883,7 +883,7 @@ export function RemindersTab({ serviceId, canEdit, summary, onSaved }: {
   if (!summary || !form) return <div className="p-8 text-center"><Loader2 size={20} className="mx-auto animate-spin text-primary" /></div>;
   const pro = isPro(summary.tier);
 
-  const dayLabel = (d: number) => (d === 0 ? "On the day" : d === 1 ? "1 day" : `${d} days`);
+  const dayLabel = (d: number) => (d === 0 ? "On expiry day" : d === 1 ? "1 day" : `${d} days`);
   const setDays = (vals: string[]) => setForm((f) => (f ? { ...f, reminderOffsets: vals.map(Number).sort((x, y) => y - x) } : f));
   const createDay = (text: string) => {
     const n = Number(text);
@@ -950,8 +950,9 @@ export function RemindersTab({ serviceId, canEdit, summary, onSaved }: {
           placeholder="Pick reminder days"
           searchPlaceholder="Search, e.g. 30"
           onCreate={createDay}
-          createRowLabel="Other — add a number of days"
-          createInputPlaceholder="Days (0–365)"
+          createRowLabel="Custom days"
+          createTitle="Custom number of days before expiry"
+          createInputPlaceholder="e.g. 39, 18 or 9"
         />
         <div className="flex flex-col gap-3 border-t pt-4">
           <label className="flex items-center gap-2.5 text-sm text-foreground">

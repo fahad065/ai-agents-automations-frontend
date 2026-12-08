@@ -4,6 +4,11 @@ Newest entry first. Append, don't rewrite.
 
 ---
 
+## 2026-12-08 — Reminder-day options matched to the owner's list
+- Presets now 180, 120, 90, 60, 45, 30, 15, 7, 3, 1 days and "On expiry day" (15 replaces 14; a saved 14 still shows ticked). The create row is "Custom days" with the hint "e.g. 39, 18 or 9" (0–365). `MultiCombobox` gained `createTitle`.
+
+---
+
 ## 2026-12-08 — Reminder days as a multi-select dropdown
 - Owner asked: replace the eleven day boxes on the tracker's Reminders tab with a dropdown that picks several values; Time zone / Send at row and the toggles below stay as they were.
 - New `ui/multi-combobox.tsx` (`MultiCombobox`): same look as `Combobox` (search, clear "X", chevron), picks shown as chips in the field, list stays open while ticking, `max` (8 here) greys out the rest, "Other — add a number of days" takes any 0–365. Clearing everything is allowed while editing; Save refuses an empty list.

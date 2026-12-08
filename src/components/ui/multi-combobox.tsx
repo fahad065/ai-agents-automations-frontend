@@ -34,11 +34,13 @@ export interface MultiComboboxProps {
   /** Show the clear "X" while something is picked. Default true. */
   allowClear?: boolean;
   /**
-   * Adds an "Other — add …" row. The typed text goes to `onCreate`, which
+   * Adds a create row (e.g. "Custom days"). The typed text goes to `onCreate`, which
    * returns the value to add (it is ticked at once) or null to refuse it.
    */
   onCreate?: (text: string) => string | null;
   createRowLabel?: string;
+  /** Heading above the input shown after picking the create row. */
+  createTitle?: string;
   createInputPlaceholder?: string;
   id?: string;
   "data-testid"?: string;
@@ -57,6 +59,7 @@ export function MultiCombobox({
   allowClear = true,
   onCreate,
   createRowLabel = "Other — add a new one",
+  createTitle = "Add a new one",
   createInputPlaceholder = "Type a value...",
   id,
   "data-testid": testId,
@@ -141,7 +144,7 @@ export function MultiCombobox({
         <PopoverContent align="start" initialFocus={false} className="w-(--anchor-width) min-w-56 p-0">
           {creatingNew ? (
             <div className="p-3">
-              <p className="mb-2 text-xs font-medium text-foreground">Add a new one</p>
+              <p className="mb-2 text-xs font-medium text-foreground">{createTitle}</p>
               <div className="flex gap-1.5">
                 <Input
                   ref={(el) => el?.focus({ preventScroll: true })}
