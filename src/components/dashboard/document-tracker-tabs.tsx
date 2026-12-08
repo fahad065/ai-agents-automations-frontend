@@ -24,6 +24,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
+import { MultiCombobox } from "@/components/ui/multi-combobox";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
@@ -864,7 +865,6 @@ export function RemindersTab({ serviceId, canEdit, summary, onSaved }: {
   serviceId: string; canEdit: boolean; summary: TrackerSummary | null; onSaved: (s: TrackerSettings) => void;
 }) {
   const [form, setForm] = useState<TrackerSettings | null>(summary?.settings || null);
-  const [custom, setCustom] = useState("");
   const [saving, setSaving] = useState(false);
   useEffect(() => { if (summary && !form) setForm(summary.settings); }, [summary, form]);
 
@@ -883,22 +883,16 @@ export function RemindersTab({ serviceId, canEdit, summary, onSaved }: {
   if (!summary || !form) return <div className="p-8 text-center"><Loader2 size={20} className="mx-auto animate-spin text-primary" /></div>;
   const pro = isPro(summary.tier);
 
-  const toggleDay = (d: number) => setForm((f) => {
-    if (!f) return f;
-    const has = f.reminderOffsets.includes(d);
-    const next = has ? f.reminderOffsets.filter((x) => x !== d) : [...f.reminderOffsets, d];
-    if (!next.length || next.length > 8) return f;
-    return { ...f, reminderOffsets: next.sort((a, b) => b - a) };
-  });
-
-  const addCustom = () => {
-    const n = parseInt(custom, 10);
-    if (Number.isNaN(n) || n < 0 || n > 365) { toast.error("Enter a number of days from 0 to 365"); return; }
-    if (!form.reminderOffsets.includes(n)) toggleDay(n);
-    setCustom("");
+  const dayLabel = (d: number) => (d === 0 ? "On the day" : d === 1 ? "1 day" : `${d} days`);
+  const setDays = (vals: string[]) => setForm((f) => (f ? { ...f, reminderOffsets: vals.map(Number).sort((x, y) => y - x) } : f));
+  const createDay = (text: string) => {
+    const n = Number(text);
+    if (!Number.isInteger(n) || n < 0 || n > 365) { toast.error("Enter a whole number of days from 0 to 365"); return null; }
+    return String(n);
   };
 
   const save = async () => {
+    if (!form.reminderOffsets.length) { toast.error("Pick at least one reminder day"); return; }
     setSaving(true);
     try {
       const body: Record<string, unknown> = {
@@ -917,6 +911,7 @@ export function RemindersTab({ serviceId, canEdit, summary, onSaved }: {
   };
 
   const days = Array.from(new Set([...PRESET_DAYS, ...form.reminderOffsets])).sort((a, b) => b - a);
+  const dayOptions: ComboboxOption[] = days.map((d) => ({ value: String(d), label: dayLabel(d) }));
 
   return (
     <>
@@ -944,20 +939,20 @@ export function RemindersTab({ serviceId, canEdit, summary, onSaved }: {
           Each document is reminded when its days left reach one of these — e.g. a document with 105 days left gets its next reminder at {[...form.reminderOffsets].sort((a, b) => b - a).find((d) => d <= 105) ?? 0} days.
           A day already passed when you add a document sends one reminder at the next send time, never a backlog.
         </p>
-        <div className="mb-2 flex flex-wrap gap-1.5" data-testid="tracker-offsets">
-          {days.map((d) => (
-            <button key={d} disabled={!canEdit} onClick={() => toggleDay(d)}
-              className={cn("rounded-md border px-3 py-1.5 text-xs font-semibold", form.reminderOffsets.includes(d) ? "border-primary bg-primary/10 text-primary" : "bg-background text-muted-foreground")}>
-              {d === 0 ? "On the day" : d === 1 ? "1 day" : `${d} days`}
-            </button>
-          ))}
-        </div>
-        {canEdit && (
-          <div className="mb-4 flex max-w-xs gap-2">
-            <Input type="number" min={0} max={365} value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Other (days)" />
-            <Button variant="outline" onClick={addCustom}>Add</Button>
-          </div>
-        )}
+        <MultiCombobox
+          className="mb-4 max-w-md"
+          data-testid="tracker-offsets"
+          values={form.reminderOffsets.map(String)}
+          onChange={setDays}
+          options={dayOptions}
+          max={8}
+          disabled={!canEdit}
+          placeholder="Pick reminder days"
+          searchPlaceholder="Search, e.g. 30"
+          onCreate={createDay}
+          createRowLabel="Other — add a number of days"
+          createInputPlaceholder="Days (0–365)"
+        />
         <div className="flex flex-col gap-3 border-t pt-4">
           <label className="flex items-center gap-2.5 text-sm text-foreground">
             <Switch checked={form.overdueWeekly} onCheckedChange={(v) => setForm({ ...form, overdueWeekly: !!v })} disabled={!canEdit} />

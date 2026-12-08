@@ -4,6 +4,13 @@ Newest entry first. Append, don't rewrite.
 
 ---
 
+## 2026-12-08 — Reminder days as a multi-select dropdown
+- Owner asked: replace the eleven day boxes on the tracker's Reminders tab with a dropdown that picks several values; Time zone / Send at row and the toggles below stay as they were.
+- New `ui/multi-combobox.tsx` (`MultiCombobox`): same look as `Combobox` (search, clear "X", chevron), picks shown as chips in the field, list stays open while ticking, `max` (8 here) greys out the rest, "Other — add a number of days" takes any 0–365. Clearing everything is allowed while editing; Save refuses an empty list.
+- Now the platform rule for any multi-value field (frontend CLAUDE.md, dropdown convention). Tracker e2e 67/67.
+
+---
+
 ## 2026-12-08 — Tracker reminders: send time in minutes
 
 Reminder send time is now hour + minute in 15-minute steps (`config.tracker.reminderMinute` 0/15/30/45, default 0 — old trackers read as :00); the cron compares local hour:minute. The Reminders tab has a 15-minute time picker, a line explaining when the next reminder goes out, and Save moved into the card header (success toasts used to cover it). Tracker e2e 66/66.
