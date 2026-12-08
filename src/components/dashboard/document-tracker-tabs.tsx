@@ -43,6 +43,7 @@ export interface TrackerSettings {
   overdueWeekly: boolean;
   monthlyReport: boolean;
   reminderHour: number;
+  reminderMinute: number;
 }
 
 export interface TrackerSummary {
@@ -873,7 +874,11 @@ export function RemindersTab({ serviceId, canEdit, summary, onSaved }: {
     if (!list.includes("UTC")) list = ["UTC", ...list];
     return list.map((z) => ({ value: z, label: z.replace(/_/g, " ") }));
   }, []);
-  const hours: ComboboxOption[] = Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: `${String(h).padStart(2, "0")}:00` }));
+  // Every 15 minutes (the reminder check runs every 15 min).
+  const times: ComboboxOption[] = Array.from({ length: 96 }, (_, i) => {
+    const h = Math.floor(i / 4), m = (i % 4) * 15;
+    return { value: `${h}:${m}`, label: `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}` };
+  });
 
   if (!summary || !form) return <div className="p-8 text-center"><Loader2 size={20} className="mx-auto animate-spin text-primary" /></div>;
   const pro = isPro(summary.tier);
@@ -897,7 +902,7 @@ export function RemindersTab({ serviceId, canEdit, summary, onSaved }: {
     setSaving(true);
     try {
       const body: Record<string, unknown> = {
-        timezone: form.timezone, reminderHour: form.reminderHour, reminderOffsets: form.reminderOffsets, overdueWeekly: form.overdueWeekly,
+        timezone: form.timezone, reminderHour: form.reminderHour, reminderMinute: form.reminderMinute || 0, reminderOffsets: form.reminderOffsets, overdueWeekly: form.overdueWeekly,
       };
       if (pro) body.monthlyReport = form.monthlyReport;
       const res = await api.patch(`/document-tracker/${serviceId}/settings`, body);
@@ -915,21 +920,35 @@ export function RemindersTab({ serviceId, canEdit, summary, onSaved }: {
 
   return (
     <>
-      <Card title="When reminders go out">
+      {/* Save sits in the card header: success toasts appear bottom-right and would cover a button there. */}
+      <Card title="When reminders go out" right={canEdit ? (
+        <Button size="sm" onClick={save} disabled={saving} className="gap-1.5" data-testid="tracker-settings-save">
+          {saving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Save
+        </Button>
+      ) : null}>
         <p className="mb-4 text-xs text-muted-foreground">
           One email a day at most, listing everything that&apos;s due — sent from noreply@logicmate.io to you{pro ? " and, for documents that have one, the person it belongs to" : ""}.
           Emails carry only each document&apos;s name, holder and date — never the file or its number.
         </p>
         <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>{fieldLabel("Time zone")}<Combobox value={form.timezone} onChange={(v) => setForm({ ...form, timezone: v || "UTC" })} options={zones} disabled={!canEdit} /></div>
-          <div>{fieldLabel("Send at (local time)")}<Combobox value={String(form.reminderHour)} onChange={(v) => setForm({ ...form, reminderHour: Number(v || 8) })} options={hours} disabled={!canEdit} /></div>
+          <div>
+            {fieldLabel("Send at (local time)")}
+            <Combobox value={`${form.reminderHour}:${form.reminderMinute || 0}`} options={times} disabled={!canEdit} searchPlaceholder="e.g. 08:30"
+              onChange={(v) => { const [h, m] = (v || "8:0").split(":").map(Number); setForm({ ...form, reminderHour: h, reminderMinute: m }); }} />
+            <p className="mt-1 text-[11px] text-muted-foreground">Arrives within 15 minutes of this time.</p>
+          </div>
         </div>
         {fieldLabel("Remind me this many days before each expiry / cancel-by date (up to 8)")}
+        <p className="mb-2 text-[11px] text-muted-foreground" data-testid="tracker-offsets-help">
+          Each document is reminded when its days left reach one of these — e.g. a document with 105 days left gets its next reminder at {[...form.reminderOffsets].sort((a, b) => b - a).find((d) => d <= 105) ?? 0} days.
+          A day already passed when you add a document sends one reminder at the next send time, never a backlog.
+        </p>
         <div className="mb-2 flex flex-wrap gap-1.5" data-testid="tracker-offsets">
           {days.map((d) => (
             <button key={d} disabled={!canEdit} onClick={() => toggleDay(d)}
               className={cn("rounded-md border px-3 py-1.5 text-xs font-semibold", form.reminderOffsets.includes(d) ? "border-primary bg-primary/10 text-primary" : "bg-background text-muted-foreground")}>
-              {d === 0 ? "On the day" : `${d} days`}
+              {d === 0 ? "On the day" : d === 1 ? "1 day" : `${d} days`}
             </button>
           ))}
         </div>
@@ -950,13 +969,7 @@ export function RemindersTab({ serviceId, canEdit, summary, onSaved }: {
           </label>
         </div>
       </Card>
-      {canEdit && (
-        <div className="flex justify-end">
-          <Button onClick={save} disabled={saving} className="gap-2" data-testid="tracker-settings-save">
-            {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Save reminder settings
-          </Button>
-        </div>
-      )}
+
     </>
   );
 }

@@ -4,6 +4,12 @@ Newest entry first. Append, don't rewrite.
 
 ---
 
+## 2026-12-08 — Tracker reminders: send time in minutes
+
+Reminder send time is now hour + minute in 15-minute steps (`config.tracker.reminderMinute` 0/15/30/45, default 0 — old trackers read as :00); the cron compares local hour:minute. The Reminders tab has a 15-minute time picker, a line explaining when the next reminder goes out, and Save moved into the card header (success toasts used to cover it). Tracker e2e 66/66.
+
+---
+
 ## 2026-12-08 — AI key card on every agent/automation page
 
 Overview tab of `/dashboard/modules/[id]` gained an "AI key" card: pick Automatic or OpenAI / Claude / Gemini for this service (saves at once), see which providers have a key, add a missing one inline. Tracker rows show the backend's provider-specific "no key" message. Covered by the backend tracker e2e (65/65).
