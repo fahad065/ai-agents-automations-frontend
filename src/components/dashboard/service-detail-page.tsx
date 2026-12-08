@@ -250,7 +250,7 @@ export function ServiceDetailPage({ id }: { id: string }) {
             <TrackerTabs tab={activeTab} serviceId={id} canEdit={isOwner || isAdmin} />
           )}
           {activeTab === "settings" && <SettingsTab svc={svc} canEdit={isOwner} onSaved={setSvc} />}
-          {activeTab === "runs" && <RunsTab serviceId={id} canRun={isOwner && !isTracker} starting={starting} onRun={runNow}
+          {activeTab === "runs" && <RunsTab serviceId={id} trackerSid={isTracker ? id : undefined} canRun={isOwner && !isTracker} starting={starting} onRun={runNow}
             intro={isTracker ? "Each uploaded file is read once with your own AI key. Failed reads can be retried from the document's menu." : undefined} />}
           {activeTab === "billing" && (
             <SubscriptionBillingTab basePath={`/userservices/${id}`} pricingMethod="patch" isAdmin={isAdmin}
@@ -444,13 +444,14 @@ function SettingsTab({ svc, canEdit, onSaved }: { svc: ServiceRow; canEdit: bool
 }
 
 // ── Runs ────────────────────────────────────────────────────
-function RunsTab({ serviceId, canRun, starting, onRun, intro }: { serviceId: string; canRun: boolean; starting: boolean; onRun: () => void; intro?: string }) {
+function RunsTab({ serviceId, trackerSid, canRun, starting, onRun, intro }: { serviceId: string; trackerSid?: string; canRun: boolean; starting: boolean; onRun: () => void; intro?: string }) {
   const [runs, setRuns] = useState<Run[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [open, setOpen] = useState<string | null>(null);
   const [logs, setLogs] = useState<Record<string, string[]>>({});
+  const [reads, setReads] = useState<Record<string, ReadResult | null>>({});
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const load = useCallback(async () => {
@@ -484,6 +485,15 @@ function RunsTab({ serviceId, canRun, starting, onRun, intro }: { serviceId: str
       setLogs((l) => ({ ...l, [run.runId]: full.logs || [] }));
     } catch {
       setLogs((l) => ({ ...l, [run.runId]: ["Couldn't load the log."] }));
+    }
+    // Document tracker: what the AI read from this file.
+    if (trackerSid) {
+      try {
+        const res = await api.get(`/document-tracker/${trackerSid}/reads/${encodeURIComponent(run.runId)}`);
+        setReads((m) => ({ ...m, [run.runId]: res.data?.data || res.data }));
+      } catch {
+        setReads((m) => ({ ...m, [run.runId]: null }));
+      }
     }
   };
 
@@ -527,6 +537,8 @@ function RunsTab({ serviceId, canRun, starting, onRun, intro }: { serviceId: str
                         <ExternalLink size={12} /> Open the result
                       </a>
                     )}
+                    {trackerSid && <ReadResultPanel read={reads[r.runId]} running={running} />}
+                    {trackerSid && <p className="mb-1 mt-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Log</p>}
                     <pre className="max-h-72 overflow-auto rounded-md bg-[#0d0d0d] p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-[#d4d4d4]" data-testid="run-log">
                       {logs[r.runId] === undefined ? "Loading…" : logs[r.runId].length ? logs[r.runId].join("\n") : "No log lines yet."}
                     </pre>
@@ -548,6 +560,91 @@ function RunsTab({ serviceId, canRun, starting, onRun, intro }: { serviceId: str
         </div>
       )}
     </Card>
+  );
+}
+
+// ── What the AI read from one file (document tracker) ────────
+interface ReadResult {
+  found: boolean;
+  title?: string;
+  fileName?: string;
+  status?: string;
+  extractionStatus?: string | null;
+  extractionError?: string | null;
+  fields?: Record<string, string | number | boolean>;
+  ambiguous?: string[];
+  confidence?: number | null;
+  provider?: string | null;
+  model?: string | null;
+  readAt?: string | null;
+}
+
+const READ_FIELDS: { key: string; label: string; date?: boolean }[] = [
+  { key: "title", label: "Document" },
+  { key: "category", label: "Type" },
+  { key: "holderName", label: "Holder / name" },
+  { key: "documentNumber", label: "Number / ID" },
+  { key: "issuer", label: "Issued by" },
+  { key: "issueDate", label: "Issue date", date: true },
+  { key: "expiryDate", label: "Expiry date", date: true },
+  { key: "renewalDate", label: "Renewal date", date: true },
+  { key: "noticeDays", label: "Notice period" },
+  { key: "autoRenews", label: "Renews automatically" },
+];
+
+const fmtIsoDate = (v: string) => {
+  const d = new Date(`${v}T00:00:00Z`);
+  return isNaN(d.getTime()) ? v : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+};
+
+function ReadResultPanel({ read, running }: { read: ReadResult | null | undefined; running: boolean }) {
+  if (read === undefined) return <p className="text-xs text-muted-foreground">Loading what the AI read…</p>;
+  if (running) return <p className="text-xs text-muted-foreground">Still reading — the details appear here when it finishes.</p>;
+  if (read === null) return <p className="text-xs text-muted-foreground">Couldn&apos;t load what the AI read.</p>;
+  if (!read.found) {
+    return <p className="text-xs text-muted-foreground" data-testid="read-result-none">Nothing to show: this document was deleted, or read again later (the newest read shows the result).</p>;
+  }
+  const fields = read.fields || {};
+  const unsure = new Set(read.ambiguous || []);
+  const rows = READ_FIELDS.filter((f) => (fields[f.key] !== undefined && fields[f.key] !== "") || unsure.has(f.key));
+  const show = (f: (typeof READ_FIELDS)[number]) => {
+    const v = fields[f.key];
+    if (v === undefined || v === "") return null;
+    if (f.date) return fmtIsoDate(String(v));
+    if (f.key === "noticeDays") return `${v} days`;
+    if (f.key === "autoRenews") return v ? "Yes" : "No";
+    if (f.key === "category") return String(v).replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+    return String(v);
+  };
+  const who = read.provider ? (AI_NAMES[read.provider] || read.provider) : null;
+  return (
+    <div data-testid="read-result">
+      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">What the AI read</p>
+        {who && <span className="text-[11px] text-muted-foreground">{who}{read.model ? ` · ${read.model}` : ""}{typeof read.confidence === "number" ? ` · ${Math.round(read.confidence * 100)}% sure` : ""}</span>}
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-xs text-muted-foreground">The AI couldn&apos;t find any details in this file — fill them in from the Documents tab.</p>
+      ) : (
+        <div className="overflow-hidden rounded-md border">
+          {rows.map((f) => {
+            const value = show(f);
+            return (
+              <div key={f.key} className="grid grid-cols-[130px_1fr] gap-3 border-b px-3 py-1.5 text-xs last:border-b-0 sm:grid-cols-[160px_1fr]">
+                <span className="text-muted-foreground">{f.label}</span>
+                <span className={cn("min-w-0 break-words", value ? "font-medium text-foreground" : "text-[#d97706]")}>
+                  {value ?? "Not sure — please check"}
+                  {value && unsure.has(f.key) && <span className="ml-1.5 text-[#d97706]">(not sure)</span>}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {read.status === "needs_review" && (
+        <p className="mt-2 text-[11px] text-muted-foreground">Nothing is tracked until you check these and click <strong>Confirm &amp; track</strong> in the Documents tab. What you change there is what gets tracked.</p>
+      )}
+    </div>
   );
 }
 

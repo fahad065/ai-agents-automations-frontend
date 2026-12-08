@@ -4,6 +4,11 @@ Newest entry first. Append, don't rewrite.
 
 ---
 
+## 2026-12-08 — File reading: "What the AI read" table
+- Opening a tracker read on the File reading tab now shows the captured details (document, type, holder, number/ID, issuer, issue/expiry/renewal dates, notice period, auto-renew; provider, model, confidence) above the log. Unsure fields show "Not sure — please check". Backend route `GET /document-tracker/:sid/reads/:runId`.
+
+---
+
 ## 2026-12-08 — Reminder-day options matched to the owner's list
 - Presets now 180, 120, 90, 60, 45, 30, 15, 7, 3, 1 days and "On expiry day" (15 replaces 14; a saved 14 still shows ticked). The create row is "Custom days" with the hint "e.g. 39, 18 or 9" (0–365). `MultiCombobox` gained `createTitle`.
 
