@@ -787,6 +787,11 @@ Every subscribed agent/automation has its own page, `/dashboard/modules/[id]` (`
 
 **AI key per service (2026-12-08):** every agent/automation's Overview tab has an **AI key** card (`AiKeyCard` in `service-detail-page.tsx`): Automatic (first key on file, OpenAI → Claude → Gemini) or a specific provider, each marked "key added / no key yet" from the owner's `GET /api-keys`; changing it saves at once (`PATCH /userservices/:id {aiProvider}`); a chosen provider without a key shows a warning with an inline **Add key** (`ApiKeyDialog`). Chatbots keep their own picker (Overview → AI Model).
 
+## Custom plan card + quote form (2026-12-09)
+Every service's Custom pricing card is `marketing/custom-plan-card.tsx` (`CustomPlanCard`), used by `tiered-pricing.tsx`, `agent-detail-page.tsx`, `automation-detail-page.tsx` and `chatbot-detail-page.tsx`. Its bullets come from `customPlanBullets(type, pipelineType)` and must only promise what exists (Everything in Pro; tracker: up to 10,000 documents and 200 GB; chatbots: several bots on one account, links to their systems built and quoted for them; price agreed and invoiced monthly; help setting up and importing; priority email support). "Request a quote" opens a dialog that posts to `POST /contact/quote` (no mailto).
+
+**Per-document reminder days (tracker, Pro):** the review/edit/add dialog has a "Reminders for this document" section right under the dates — the same `ReminderDaysPicker` (MultiCombobox) as the Reminders tab, pre-filled with the tracker's days; changing it saves the document's own days, "Use the default again" clears them. On Basic it shows the tracker's days locked with a Pro note. Each active row shows "Reminders 90, 60, 30… days before" (+ "own").
+
 ## Listing cards + dialogs (owner rules, 2026-12-07)
 - Service listing cards are a fixed size: `/automations` 290 × 320, `/agents` 290 × 340, `/chatbots` 290 × 250 (`automations-list-page.tsx`, `agents-list-page.tsx`, `chatbots-page.tsx`): name and tagline one line, description three lines, at most 2 capability tags + "+N", all cut with "…"; the full text is on the detail page. New listing pages use the same rule.
 - Dialogs close only from their X / Cancel buttons (or Escape), never from a click outside: `ui/dialog.tsx` sets `disablePointerDismissal` by default (pass `false` to opt out).

@@ -1,5 +1,6 @@
 "use client";
 
+import { CustomPlanCard } from "./custom-plan-card";
 import { useEffect, useState, useRef } from "react";
 import { DemoVideoModal } from "@/components/ui/demo-video-modal";
 import { youtubeEmbedUrl } from "@/components/ui/media-preview";
@@ -674,30 +675,9 @@ export function ChatbotDetailPage({ slug }: { slug: string }) {
                   <p className="mt-2.5 text-center text-[11px] text-muted-foreground">{isAr ? "لا حاجة لبطاقة ائتمان" : "No credit card required"}</p>
                 </div>
 
-                {/* Custom / Enterprise */}
-                <div className="flex flex-col rounded-2xl border bg-background p-7 text-left">
-                  <p className="mb-2 text-[13px] font-semibold tracking-[0.05em] text-muted-foreground uppercase">{isAr ? "مؤسسي" : "Custom"}</p>
-                  <div className="mb-5">
-                    <span className="text-4xl font-extrabold text-foreground">{isAr ? "مخصص" : "Contact us"}</span>
-                  </div>
-                  <p className="mb-5 text-[13px] leading-relaxed text-muted-foreground">
-                    {(isAr && agent.pricing?.customLabel_ar) || (!isAr && agent.pricing?.customLabel) || (isAr ? "تحتاج ربط مع أنظمتك أو أكثر من بوت؟" : "Need custom integrations or multiple bots?")}
-                  </p>
-                  <ul className="mb-6 flex-1 list-none p-0">
-                    {(isAr
-                      ? ["كل مميزات باقة برو", "ربط مع أنظمتك (CRM/POS)", "أكثر من بوت في حساب واحد", "إعداد مخصص مع فريقنا"]
-                      : ["Everything in Pro", "Custom integrations (CRM/POS)", "Multiple bots, one account", "Dedicated onboarding"]
-                    ).map((f) => (
-                      <li key={f} className="flex items-center gap-2 py-1.5 text-[13px] text-muted-foreground">
-                        <CheckCircle2 size={13} className="shrink-0 text-primary" />
-                        {f}
-                      </li>
-                    ))}
-                  </ul>
-                  <a href="mailto:hello@logicmate.io" className="flex items-center justify-center gap-1.5 rounded-[10px] border border-primary/30 bg-primary/6 p-3 text-sm font-semibold text-[#a78bfa] no-underline">
-                    {isAr ? "تواصل معنا" : "Contact us"} →
-                  </a>
-                </div>
+                {/* Custom */}
+                <CustomPlanCard serviceName={agent.name} serviceSlug={agent.slug} serviceType="chatbot"
+                  label={(isAr && agent.pricing?.customLabel_ar) || (!isAr && agent.pricing?.customLabel) || undefined} isAr={isAr} />
               </div>
             </div>
           </section>

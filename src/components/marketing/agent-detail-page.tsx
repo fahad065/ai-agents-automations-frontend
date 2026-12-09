@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { loc } from "@/lib/localize";
 import { toServiceView, serviceStatusLabel } from "@/lib/service-view";
+import { CustomPlanCard } from "./custom-plan-card";
 import { TieredPricing, type PricingTierView } from "./tiered-pricing";
 import { BrochureButton } from "@/components/marketing/brochure-button";
 
@@ -480,6 +481,7 @@ export function AgentDetailPage({ slug }: { slug: string }) {
         <TieredPricing
           tiers={agent.pricingTiers!}
           custom={agent.pricing}
+          service={{ name: agent.name, slug: agent.slug, type: "agent", pipelineType: (agent as { pipelineType?: string }).pipelineType }}
           isAr={isAr}
           isLive={agent.status === "active"}
           isAuthenticated={isAuthenticated}
@@ -548,28 +550,11 @@ export function AgentDetailPage({ slug }: { slug: string }) {
                 <p className="mt-2.5 text-center text-[11px] text-muted-foreground">{isAr ? "لا حاجة لبطاقة ائتمان" : "No credit card required"}</p>
               </div>
 
-              {/* Enterprise */}
+              {/* Custom */}
               {agent.pricing?.hasCustomPlan && (
-                <div className="flex flex-col rounded-2xl border bg-background p-7 text-left">
-                  <p className="mb-2 text-[13px] font-semibold tracking-[0.05em] text-muted-foreground uppercase">{isAr ? "مؤسسي" : "Enterprise"}</p>
-                  <div className="mb-5">
-                    <span className="text-4xl font-extrabold text-foreground">Custom</span>
-                  </div>
-                  <p className="mb-5 text-[13px] leading-relaxed text-muted-foreground">
-                    {agent.pricing.customLabel || "Need a tailored solution for your team or business?"}
-                  </p>
-                  <ul className="mb-6 flex-1 list-none p-0">
-                    {["Custom pipeline configuration", "Dedicated support", "SLA guarantee", "Custom integrations", "Team management"].map((f) => (
-                      <li key={f} className="flex items-center gap-2 py-1.5 text-[13px] text-muted-foreground">
-                        <CheckCircle2 size={13} className="shrink-0 text-primary" />
-                        {f}
-                      </li>
-                    ))}
-                  </ul>
-                  <a href="mailto:hello@logicmate.io" className="flex items-center justify-center gap-1.5 rounded-[10px] border border-primary/30 bg-primary/6 p-3 text-sm font-semibold text-[#a78bfa] no-underline">
-                    Contact us →
-                  </a>
-                </div>
+                <CustomPlanCard serviceName={agent.name} serviceSlug={agent.slug} serviceType="agent"
+                  pipelineType={(agent as { pipelineType?: string }).pipelineType}
+                  label={(isAr && agent.pricing.customLabel_ar) || agent.pricing.customLabel || undefined} isAr={isAr} />
               )}
             </div>
           </div>

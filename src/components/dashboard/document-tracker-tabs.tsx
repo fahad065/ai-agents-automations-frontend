@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { unzipSync } from "fflate";
 import {
-  AlertTriangle, Archive, CheckCircle2, Download, Eye, FileSpreadsheet, FileText, FolderUp, Loader2, MoreHorizontal,
+  AlertTriangle, Archive, Bell, CheckCircle2, Download, Eye, FileSpreadsheet, FileText, FolderUp, Loader2, MoreHorizontal,
   Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Sparkles, Trash2, Upload,
 } from "lucide-react";
 import { api } from "@/lib/api";
@@ -182,6 +182,48 @@ function filesFromZip(buf: ArrayBuffer): File[] {
   return out;
 }
 
+// ── Reminder days: one picker for the Reminders tab and each document ──
+const PRESET_DAYS = [180, 120, 90, 60, 45, 30, 15, 7, 3, 1, 0];
+const dayLabel = (d: number) => (d === 0 ? "On expiry day" : d === 1 ? "1 day" : `${d} days`);
+const sortDays = (v: number[]) => [...v].sort((a, b) => b - a);
+const sameDays = (a: number[], b: number[]) => a.length === b.length && sortDays(a).every((x, i) => x === sortDays(b)[i]);
+// "90, 60, 30, 7 days before and on expiry day"
+const daysSentence = (v: number[]) => {
+  const d = sortDays(v);
+  const nums = d.filter((x) => x > 0);
+  const parts = nums.length ? [`${nums.join(", ")} day${nums.length === 1 && nums[0] === 1 ? "" : "s"} before`] : [];
+  if (d.includes(0)) parts.push("on expiry day");
+  return parts.join(" and ");
+};
+
+function ReminderDaysPicker({ values, onChange, disabled, testId, className }: {
+  values: number[]; onChange: (v: number[]) => void; disabled?: boolean; testId?: string; className?: string;
+}) {
+  const options: ComboboxOption[] = Array.from(new Set([...PRESET_DAYS, ...values])).sort((a, b) => b - a)
+    .map((d) => ({ value: String(d), label: dayLabel(d) }));
+  return (
+    <MultiCombobox
+      className={className}
+      data-testid={testId}
+      values={values.map(String)}
+      onChange={(vals) => onChange(sortDays(vals.map(Number)))}
+      options={options}
+      max={8}
+      disabled={disabled}
+      placeholder="Pick reminder days"
+      searchPlaceholder="Search, e.g. 30"
+      onCreate={(text) => {
+        const n = Number(text);
+        if (!Number.isInteger(n) || n < 0 || n > 365) { toast.error("Enter a whole number of days from 0 to 365"); return null; }
+        return String(n);
+      }}
+      createRowLabel="Custom days"
+      createTitle="Custom number of days before expiry"
+      createInputPlaceholder="e.g. 39, 18 or 9"
+    />
+  );
+}
+
 // ── Documents tab ───────────────────────────────────────────────────────
 const STATE_PILL: Record<string, string> = {
   expired: "bg-destructive/10 text-destructive",
@@ -215,6 +257,7 @@ export function DocumentsTab({ serviceId, canEdit, summary, reloadSummary }: {
   const filesInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const tier = summary?.tier;
+  const defaultDays = summary?.settings.reminderOffsets || [90, 60, 30, 7, 0];
 
   useEffect(() => { const t = setTimeout(() => { setQuery(search); setPage(1); }, 300); return () => clearTimeout(t); }, [search]);
 
@@ -403,6 +446,12 @@ export function DocumentsTab({ serviceId, canEdit, summary, reloadSummary }: {
                     {it.expiryDate ? <>Expires <b>{fmtDay(it.expiryDate)}</b>{it.daysLeft !== null && it.status === "active" ? <span className="text-muted-foreground"> · {it.daysLeft < 0 ? `${-it.daysLeft} days ago` : it.daysLeft === 0 ? "today" : `in ${it.daysLeft} days`}</span> : null}</> : <span className="text-muted-foreground">No expiry date</span>}
                     {it.cancelByDate && <span className="text-muted-foreground"> · cancel by {fmtDay(it.cancelByDate)}</span>}
                   </p>
+                  {it.status === "active" && (it.expiryDate || it.cancelByDate) && (
+                    <p className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground" data-testid="tracker-row-reminders">
+                      <Bell size={11} /> Reminders: {daysSentence(isPro(tier) && it.reminderOffsets?.length ? it.reminderOffsets : defaultDays)}
+                      {isPro(tier) && it.reminderOffsets?.length ? <span className="rounded bg-primary/10 px-1.5 text-[10px] font-semibold text-primary">own</span> : null}
+                    </p>
+                  )}
                   {it.extractionStatus === "pending" && <p className="mt-1 flex items-center gap-1 text-[11px] text-primary"><Loader2 size={11} className="animate-spin" /> Reading the dates…</p>}
                   {/* Only while the details still need checking: once tracked, the owner has entered/confirmed them. */}
                   {it.extractionStatus === "failed" && it.status === "needs_review" && <p className="mt-1 text-[11px] text-destructive">Couldn&apos;t read it: {it.extractionError || "try again or enter the dates by hand"}</p>}
@@ -514,8 +563,9 @@ function EditDialog({ serviceId, item, tier, defaultOffsets, onClose, onSaved }:
     title: item?.title || "", category: item?.category || "other", holderName: item?.holderName || "", holderEmail: item?.holderEmail || "",
     documentNumber: item?.documentNumber || "", issuer: item?.issuer || "", issueDate: item?.issueDate || "", expiryDate: item?.expiryDate || "",
     renewalDate: item?.renewalDate || "", noticeDays: item?.noticeDays ? String(item.noticeDays) : "", autoRenews: !!item?.autoRenews, notes: item?.notes || "",
-    ownSchedule: !!item?.reminderOffsets?.length, offsets: (item?.reminderOffsets || defaultOffsets).join(", "),
   });
+  // null = this document uses the tracker's default days (Reminders tab).
+  const [ownDays, setOwnDays] = useState<number[] | null>(item?.reminderOffsets?.length ? sortDays(item.reminderOffsets) : null);
   const [saving, setSaving] = useState(false);
   const review = item?.status === "needs_review";
   const pro = isPro(tier);
@@ -531,7 +581,9 @@ function EditDialog({ serviceId, item, tier, defaultOffsets, onClose, onSaved }:
     };
     if (pro) {
       body.holderEmail = f.holderEmail;
-      if (item) body.reminderOffsets = f.ownSchedule ? f.offsets.split(/[,\s]+/).filter(Boolean).map(Number) : null;
+      if (ownDays && !ownDays.length) { toast.error("Pick at least one reminder day, or use the default"); return; }
+      if (ownDays) body.reminderOffsets = ownDays;
+      else if (item?.reminderOffsets?.length) body.reminderOffsets = null;
     }
     setSaving(true);
     try {
@@ -572,20 +624,26 @@ function EditDialog({ serviceId, item, tier, defaultOffsets, onClose, onSaved }:
             <Switch checked={f.autoRenews} onCheckedChange={(v) => setF((s) => ({ ...s, autoRenews: !!v }))} />
             <span className="text-xs text-muted-foreground">Renews automatically unless cancelled</span>
           </div>
+          <div className="rounded-lg border bg-muted/30 p-3 sm:col-span-2" data-testid="tracker-doc-reminders">
+            {fieldLabel("Reminders for this document")}
+            <ReminderDaysPicker
+              values={ownDays ?? defaultOffsets}
+              disabled={!pro}
+              testId="tracker-doc-offsets"
+              onChange={(v) => setOwnDays(sameDays(v, defaultOffsets) ? null : v)}
+            />
+            <p className="mt-1.5 text-[11px] text-muted-foreground">
+              {!pro ? <>Uses your tracker&apos;s days ({daysSentence(defaultOffsets)}). On <b>Pro</b>, pick different days for each document.</>
+                : ownDays ? <>Own days for this document — the rest use the Reminders tab.{" "}
+                    <button type="button" className="font-semibold text-primary underline-offset-2 hover:underline" onClick={() => setOwnDays(null)} data-testid="tracker-doc-offsets-reset">Use the default again</button></>
+                : <>Same as your Reminders tab ({daysSentence(defaultOffsets)}). Change the days here to give this document its own.</>}
+            </p>
+          </div>
           <div className="sm:col-span-2">
             {fieldLabel("Also remind (email)")}
             <Input type="email" value={f.holderEmail} onChange={set("holderEmail")} disabled={!pro} maxLength={200} placeholder={pro ? "e.g. the driver, the branch manager" : "Pro plan"} />
             {!pro && <p className="mt-1 text-[11px] text-muted-foreground">On Pro, each document&apos;s own person can get its reminders too.</p>}
           </div>
-          {item && pro && (
-            <div className="sm:col-span-2">
-              <div className="mb-1.5 flex items-center gap-2">
-                <Switch checked={f.ownSchedule} onCheckedChange={(v) => setF((s) => ({ ...s, ownSchedule: !!v }))} />
-                <span className="text-xs text-muted-foreground">Own reminder schedule for this document</span>
-              </div>
-              {f.ownSchedule && <Input value={f.offsets} onChange={set("offsets")} placeholder="Days before, e.g. 120, 60, 14, 0" />}
-            </div>
-          )}
           <div className="sm:col-span-2">{fieldLabel("Notes")}<Textarea rows={2} value={f.notes} onChange={set("notes")} maxLength={1000} /></div>
         </div>
         <DialogFooter>
@@ -859,8 +917,6 @@ export function ImportTab({ serviceId, canEdit, summary, onImported }: {
 }
 
 // ── Reminders tab ───────────────────────────────────────────────────────
-const PRESET_DAYS = [180, 120, 90, 60, 45, 30, 15, 7, 3, 1, 0];
-
 export function RemindersTab({ serviceId, canEdit, summary, onSaved }: {
   serviceId: string; canEdit: boolean; summary: TrackerSummary | null; onSaved: (s: TrackerSettings) => void;
 }) {
@@ -883,13 +939,7 @@ export function RemindersTab({ serviceId, canEdit, summary, onSaved }: {
   if (!summary || !form) return <div className="p-8 text-center"><Loader2 size={20} className="mx-auto animate-spin text-primary" /></div>;
   const pro = isPro(summary.tier);
 
-  const dayLabel = (d: number) => (d === 0 ? "On expiry day" : d === 1 ? "1 day" : `${d} days`);
-  const setDays = (vals: string[]) => setForm((f) => (f ? { ...f, reminderOffsets: vals.map(Number).sort((x, y) => y - x) } : f));
-  const createDay = (text: string) => {
-    const n = Number(text);
-    if (!Number.isInteger(n) || n < 0 || n > 365) { toast.error("Enter a whole number of days from 0 to 365"); return null; }
-    return String(n);
-  };
+  const setDays = (vals: number[]) => setForm((f) => (f ? { ...f, reminderOffsets: vals } : f));
 
   const save = async () => {
     if (!form.reminderOffsets.length) { toast.error("Pick at least one reminder day"); return; }
@@ -910,8 +960,6 @@ export function RemindersTab({ serviceId, canEdit, summary, onSaved }: {
     setSaving(false);
   };
 
-  const days = Array.from(new Set([...PRESET_DAYS, ...form.reminderOffsets])).sort((a, b) => b - a);
-  const dayOptions: ComboboxOption[] = days.map((d) => ({ value: String(d), label: dayLabel(d) }));
 
   return (
     <>
@@ -939,21 +987,7 @@ export function RemindersTab({ serviceId, canEdit, summary, onSaved }: {
           Each document is reminded when its days left reach one of these — e.g. a document with 105 days left gets its next reminder at {[...form.reminderOffsets].sort((a, b) => b - a).find((d) => d <= 105) ?? 0} days.
           A day already passed when you add a document sends one reminder at the next send time, never a backlog.
         </p>
-        <MultiCombobox
-          className="mb-4 max-w-md"
-          data-testid="tracker-offsets"
-          values={form.reminderOffsets.map(String)}
-          onChange={setDays}
-          options={dayOptions}
-          max={8}
-          disabled={!canEdit}
-          placeholder="Pick reminder days"
-          searchPlaceholder="Search, e.g. 30"
-          onCreate={createDay}
-          createRowLabel="Custom days"
-          createTitle="Custom number of days before expiry"
-          createInputPlaceholder="e.g. 39, 18 or 9"
-        />
+        <ReminderDaysPicker className="mb-4 max-w-md" testId="tracker-offsets" values={form.reminderOffsets} onChange={setDays} disabled={!canEdit} />
         <div className="flex flex-col gap-3 border-t pt-4">
           <label className="flex items-center gap-2.5 text-sm text-foreground">
             <Switch checked={form.overdueWeekly} onCheckedChange={(v) => setForm({ ...form, overdueWeekly: !!v })} disabled={!canEdit} />

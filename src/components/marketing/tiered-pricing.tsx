@@ -9,6 +9,7 @@ import Link from "next/link";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { CustomPlanCard } from "./custom-plan-card";
 
 export interface PricingTierView {
   key: string;
@@ -25,9 +26,10 @@ interface Props {
   isLive: boolean;
   isAuthenticated: boolean;
   getStartedHref: string;
+  service: { name: string; slug: string; type: "agent" | "automation"; pipelineType?: string };
 }
 
-export function TieredPricing({ tiers, custom, isAr, isLive, isAuthenticated, getStartedHref }: Props) {
+export function TieredPricing({ tiers, custom, isAr, isLive, isAuthenticated, getStartedHref, service }: Props) {
   const [cycle, setCycle] = useState<"monthly" | "annual">("monthly");
   const basic = tiers.find((t) => t.key === "basic");
   const pro = tiers.find((t) => t.key === "pro");
@@ -109,18 +111,8 @@ export function TieredPricing({ tiers, custom, isAr, isLive, isAuthenticated, ge
           {card(basic, isAr ? "أساسي" : "Basic", false)}
           {card(pro, isAr ? "برو" : "Pro", true)}
           {showCustom && (
-            <div className="flex flex-col rounded-2xl border bg-background p-7 text-left">
-              <p className="mb-2 text-[13px] font-semibold tracking-[0.05em] text-muted-foreground uppercase">{isAr ? "مخصص" : "Custom"}</p>
-              <div className="mb-5">
-                <span className="text-4xl font-extrabold text-foreground">{isAr ? "تواصل معنا" : "Contact us"}</span>
-              </div>
-              <p className="mb-6 flex-1 text-[13px] leading-relaxed text-muted-foreground" dir={isAr ? "rtl" : undefined}>
-                {(isAr && custom?.customLabel_ar) || custom?.customLabel || (isAr ? "تحتاج خطة على مقاسك؟" : "Need a plan built around your business?")}
-              </p>
-              <a href="mailto:hello@logicmate.io" className="flex items-center justify-center gap-1.5 rounded-[10px] border border-primary/30 bg-primary/6 p-3 text-sm font-semibold text-[#a78bfa] no-underline">
-                {isAr ? "تواصل معنا" : "Contact us"} →
-              </a>
-            </div>
+            <CustomPlanCard serviceName={service.name} serviceSlug={service.slug} serviceType={service.type} pipelineType={service.pipelineType}
+              label={(isAr && custom?.customLabel_ar) || custom?.customLabel || undefined} isAr={isAr} />
           )}
         </div>
       </div>

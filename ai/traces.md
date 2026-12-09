@@ -4,6 +4,12 @@ Newest entry first. Append, don't rewrite.
 
 ---
 
+## 2026-12-09 — Custom plan card + quote form; per-document reminders visible
+- Shared `CustomPlanCard` replaces four hand-built Custom cards; removed promises the product doesn't have (Team management, SLA guarantee, Dedicated support, Custom integrations/pipeline configuration). "Request a quote" dialog → `POST /contact/quote`.
+- Owner on Pro couldn't find per-document reminders (an unlabelled switch + text box low in the dialog, edit only). Now a "Reminders for this document" section under the dates, using the shared `ReminderDaysPicker`, on review/edit/add; rows show each document's reminder days.
+
+---
+
 ## 2026-12-08 — My Services card: tracker reminder time, files read, AI cost
 - The card showed the agent schedule (22:30 default) for the tracker; it now shows the tracker's own reminder time and time zone, files read and AI cost from `usage`.
 
