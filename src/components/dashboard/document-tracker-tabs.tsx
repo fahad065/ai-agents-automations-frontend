@@ -50,6 +50,7 @@ export interface TrackerSettings {
 export interface TrackerSummary {
   tier: string;
   limits: { documents: number; importsPerMonth: number; storageBytes: number };
+  customLimits?: { documents: number; importsPerMonth: number; storageGB: number } | null;
   usage: { documents: number; storageBytes: number; importsThisMonth: number };
   counts: { needsReview: number; expired: number; expiring: number; archived: number };
   settings: TrackerSettings;
@@ -1001,5 +1002,89 @@ export function RemindersTab({ serviceId, canEdit, summary, onSaved }: {
       </Card>
 
     </>
+  );
+}
+
+// ── Admin: a Custom customer's own limits (Billing tab) ─────────────────
+// Agree the higher limit and price with the customer, raise the monthly fee
+// in the pricing editor (next invoice), then set the limits here.
+export function TrackerCustomLimitsCard({ serviceId }: { serviceId: string }) {
+  const { summary, setSummary } = useTrackerSummary(serviceId);
+  const [f, setF] = useState({ documents: "", importsPerMonth: "", storageGB: "" });
+  const [saving, setSaving] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  useEffect(() => {
+    if (!summary) return;
+    setF({
+      documents: String(summary.limits.documents),
+      importsPerMonth: String(summary.limits.importsPerMonth),
+      storageGB: String(Math.round(summary.limits.storageBytes / 1024 ** 3)),
+    });
+  }, [summary]);
+  if (!summary) return null;
+  const isCustom = summary.tier === "custom";
+
+  const save = async (body: Record<string, unknown>) => {
+    setSaving(true);
+    try {
+      const res = await api.patch(`/document-tracker/${serviceId}/limits`, body);
+      setSummary(res.data?.data || res.data);
+      toast.success(body.reset ? "Back to the standard Custom limits" : "Limits saved");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Couldn't save the limits");
+    } finally { setSaving(false); }
+  };
+  const rows = [
+    { key: "documents" as const, label: "Documents tracked", used: summary.usage.documents.toLocaleString() },
+    { key: "importsPerMonth" as const, label: "Added a month", used: `${summary.usage.importsThisMonth.toLocaleString()} this month` },
+    { key: "storageGB" as const, label: "Storage (GB)", used: fmtBytes(summary.usage.storageBytes) },
+  ];
+
+  return (
+    <div className="mb-4 rounded-xl border bg-card p-5" data-testid="tracker-custom-limits">
+      <h3 className="text-sm font-semibold text-foreground">Custom plan limits <span className="ml-1 rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground uppercase">Admin</span></h3>
+      {!isCustom ? (
+        <p className="mt-1 text-xs text-muted-foreground">This tracker is on {summary.tier === "pro" ? "Pro" : "Basic"}. Set its plan to Custom in the pricing editor below, then reload to set this customer&apos;s own limits.</p>
+      ) : (
+        <>
+          <p className="mt-1 mb-4 text-xs text-muted-foreground">
+            Standard Custom: 10,000 tracked, 50,000 added a month, 200 GB. Agree a higher limit and price with the customer,
+            raise the monthly fee below (it applies from the next invoice), then save the new limits here. The customer gets an email at 80% of any limit.
+          </p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {rows.map((r) => (
+              <div key={r.key}>
+                <Label className="mb-1.5 text-xs">{r.label}</Label>
+                <Input type="number" min={1} value={f[r.key]} onChange={(e) => setF((s) => ({ ...s, [r.key]: e.target.value }))} data-testid={`limit-${r.key}`} />
+                <p className="mt-1 text-[11px] text-muted-foreground">Used: {r.used}</p>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <Button size="sm" disabled={saving} data-testid="limits-save"
+              onClick={() => save({ documents: Number(f.documents), importsPerMonth: Number(f.importsPerMonth), storageGB: Number(f.storageGB) })}>
+              {saving ? "Saving…" : "Save limits"}
+            </Button>
+            {summary.customLimits && (
+              <button type="button" className="text-xs text-muted-foreground underline hover:text-foreground" onClick={() => setConfirmReset(true)} data-testid="limits-reset">
+                Back to the standard Custom limits
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      <AlertDialog open={confirmReset} onOpenChange={setConfirmReset}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Go back to the standard Custom limits?</AlertDialogTitle>
+            <AlertDialogDescription>10,000 tracked, 50,000 added a month and 200 GB. Documents already tracked stay; if they're over the limit, new ones can't be added.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { setConfirmReset(false); save({ reset: true }); }}>Reset</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
   );
 }

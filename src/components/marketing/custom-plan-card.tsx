@@ -25,7 +25,7 @@ export function customPlanBullets(type: ServiceType, pipelineType: string | unde
   const out: string[] = [];
   out.push(isAr ? "كل مميزات باقة برو" : "Everything in Pro");
   if (pipelineType === "document_tracker") {
-    out.push(isAr ? "لين ١٠٬٠٠٠ مستند و٢٠٠ جيجابايت" : "Up to 10,000 documents and 200 GB");
+    out.push(isAr ? "١٠٬٠٠٠ مستند و٢٠٠ جيجابايت، وأكثر لو تحتاج — نتفق عليه وياك" : "10,000 documents and 200 GB — or more, agreed with you");
   }
   if (type === "chatbot") out.push(isAr ? "أكثر من بوت في حساب واحد" : "Several bots on one account");
   if (type === "chatbot") out.push(isAr ? "ربط مع أنظمتك، نبنيه لك بسعر منفصل" : "Links to your own systems, built and quoted for you");

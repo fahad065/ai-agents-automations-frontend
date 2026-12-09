@@ -31,7 +31,7 @@ import {
 import { cn } from "@/lib/utils";
 import { SubscriptionBillingTab } from "./subscription-billing-tab";
 import { ApiKeyDialog, PROVIDERS } from "./api-key-dialog";
-import { DocumentsTab, ImportTab, RemindersTab, useTrackerSummary } from "./document-tracker-tabs";
+import { DocumentsTab, ImportTab, RemindersTab, TrackerCustomLimitsCard, useTrackerSummary } from "./document-tracker-tabs";
 
 interface ServiceRow {
   _id: string;
@@ -256,6 +256,7 @@ export function ServiceDetailPage({ id }: { id: string }) {
           {activeTab === "settings" && <SettingsTab svc={svc} canEdit={isOwner} onSaved={setSvc} />}
           {activeTab === "runs" && <RunsTab serviceId={id} trackerSid={isTracker ? id : undefined} canRun={isOwner && !isTracker} starting={starting} onRun={runNow}
             intro={isTracker ? "Each uploaded file is read once with your own AI key. Failed reads can be retried from the document's menu." : undefined} />}
+          {activeTab === "billing" && isTracker && isAdmin && <TrackerCustomLimitsCard serviceId={id} />}
           {activeTab === "billing" && (
             <SubscriptionBillingTab basePath={`/userservices/${id}`} pricingMethod="patch" isAdmin={isAdmin}
               upgradeBlurb="Pro raises your limits and adds the extra features listed on this service's page." />
