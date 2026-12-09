@@ -1,16 +1,14 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useTheme } from "@/hooks/use-theme";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import {
   Package, Plus, Play, Pause, Trash2,
   Loader2, Search, Check, Settings2,
-  MessageCircle, ArrowRight,
+  ArrowRight, ChevronLeft, ChevronRight,
 } from "lucide-react";
 import { toast } from "sonner";
-import { PipelineStatusWidget } from "./pipeline-status-widget";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -42,8 +40,12 @@ interface UserModule {
   // Document tracker only: its daily reminder time, in its own time zone.
   trackerReminder?: { hour: number; minute: number; timezone: string };
   createdAt: string;
+  trialEndDate?: string;
+  nextRenewalDate?: string;
+  isFreeForever?: boolean;
+  plan?: { tier?: string; monthlyFee?: number; currency?: string };
   moduleId?: {
-    name: string; slug: string;
+    name: string; slug: string; tagline?: string;
     icon: string; color: string; capabilities: string[];
   };
 }
@@ -60,14 +62,6 @@ export interface AvailableModule {
   status: "active" | "inactive" | "coming_soon";
   components?: { key: string; name: string; description: string; icon: string; isRequired: boolean; sortOrder: number }[];
 }
-
-const STATUS_CONFIG: Record<string, string> = {
-  active:    "bg-[#22c55e]/10 text-[#22c55e]",
-  trial:     "bg-[#f59e0b]/10 text-[#f59e0b]",
-  paused:    "bg-secondary text-muted-foreground",
-  expired:   "bg-destructive/10 text-destructive",
-  cancelled: "bg-secondary text-muted-foreground",
-};
 
 // ── Start free trial (every service type) ────────────────────
 // One dialog for chatbots, agents and automations (owner decision
@@ -206,24 +200,110 @@ interface MyChatbot {
   name: string;
   template?: string;
   status: "draft" | "active" | "inactive";
+  description?: string;
   channels?: { website?: { enabled?: boolean }; whatsapp?: { enabled?: boolean }; instagram?: { enabled?: boolean } };
-  billing?: { tier?: "basic" | "pro" | "custom"; status?: string; trialEndsAt?: string };
+  billing?: { tier?: "basic" | "pro" | "custom"; status?: string; trialEndsAt?: string; nextBillingDate?: string; monthlyFee?: number; currency?: string; isFreeForever?: boolean };
 }
-
-const BOT_STATUS: Record<string, { className: string; label: string }> = {
-  active: { className: "bg-[#22c55e]/10 text-[#22c55e]", label: "Live" },
-  draft: { className: "bg-[#f59e0b]/10 text-[#f59e0b]", label: "Draft" },
-  inactive: { className: "bg-secondary text-muted-foreground", label: "Paused" },
-};
 
 const trialDaysLeft = (iso?: string) =>
   iso ? Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000)) : null;
+
+// ── Service card (design D, owner choice 2026-12-09) ─────────────────────
+// Logo + title, status and plan chips top right, type chip under the title,
+// a short description, one coloured line saying what needs doing (trial,
+// next payment, payment due, draft, paused), then three stats and the
+// buttons at the bottom so every card lines up.
+type Tone = "ok" | "warn" | "bad" | "mute" | "brand";
+const TONE: Record<Tone, string> = { ok: "#16a34a", warn: "#d97706", bad: "#dc2626", mute: "#64748b", brand: "#7c3aed" };
+const TYPE_CHIP: Record<string, { label: string; color: string }> = {
+  chatbot: { label: "Chatbot", color: "#db2777" },
+  agent: { label: "Agent", color: "#7c3aed" },
+  automation: { label: "Automation", color: "#16a34a" },
+};
+interface CardModel {
+  key: string; icon: string; color: string; title: string; type: string; desc: string;
+  status: { label: string; tone: Tone }; tier: string;
+  line: { text: string; tone: Tone; progress?: number };
+  stats: { label: string; value: string; testId?: string }[];
+  primary: { label: string; href: string; testId?: string };
+  pause?: { paused: boolean; title: string; onClick: () => void };
+  onDelete: () => void; testId: string;
+}
+const tierName = (t?: string) => (t === "pro" ? "Pro" : t === "custom" ? "Custom" : "Basic");
+const shortDate = (d?: string) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "");
+const price = (n?: number, c = "USD") => `${c} ${(n || 0).toLocaleString("en-US")}`;
+// Trial or paid-month line shared by every type.
+function billingLine(o: { status: string; trialEnd?: string; next?: string; fee?: number; currency?: string; free?: boolean }): CardModel["line"] {
+  if (o.free) return { text: "Free forever", tone: "ok" };
+  if (o.status === "past_due" || o.status === "expired") return { text: "Payment due — paused until it's paid", tone: "bad" };
+  if (o.status === "suspended") return { text: "Suspended — contact us at billing@logicmate.io", tone: "bad" };
+  if (o.status === "cancelled") return { text: "Cancelled", tone: "mute" };
+  if (o.status === "trial") {
+    const left = trialDaysLeft(o.trialEnd) ?? 0;
+    return { text: `Trial ends ${shortDate(o.trialEnd)} (${left} day${left === 1 ? "" : "s"} left)${o.fee ? ` · then ${price(o.fee, o.currency)}/mo` : ""}`, tone: "warn", progress: Math.min(100, Math.max(4, ((30 - left) / 30) * 100)) };
+  }
+  if (o.next) return { text: `Paid · next payment ${shortDate(o.next)} (${price(o.fee, o.currency)})`, tone: "ok" };
+  return { text: "Active", tone: "ok" };
+}
+
+function ServiceCard({ c }: { c: CardModel }) {
+  const router = useRouter();
+  const tc = TYPE_CHIP[c.type] || TYPE_CHIP.agent;
+  const tone = TONE[c.line.tone];
+  const st = TONE[c.status.tone];
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border bg-card p-4" data-testid={c.testId}>
+      <div className="flex items-start gap-3">
+        <div className="flex size-11 shrink-0 items-center justify-center rounded-[11px] border text-[22px]" style={{ background: `${c.color}15`, borderColor: `${c.color}30` }}>{c.icon}</div>
+        <div className="min-w-0 flex-1">
+          <p className="line-clamp-2 text-[15px] leading-snug font-semibold text-foreground" title={c.title}>{c.title}</p>
+          <span className="mt-1.5 inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: `${tc.color}18`, color: tc.color }} data-testid="card-type">{tc.label}</span>
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1.5">
+          <span className="rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap" style={{ background: `${st}18`, color: st }} data-testid="card-status">{c.status.label}</span>
+          <span className={cn("rounded-full border px-2 py-0.5 text-[11px] font-semibold", c.tier === "Basic" ? "text-foreground" : "border-primary/40 text-primary")} data-testid="card-tier">{c.tier}</span>
+        </div>
+      </div>
+      {c.desc && <p className="line-clamp-2 text-[13px] leading-relaxed text-muted-foreground">{c.desc}</p>}
+      <div className="flex flex-col gap-1.5 rounded-lg px-3 py-2.5 text-[12.5px] font-semibold" style={{ background: `${tone}14`, color: tone }} data-testid="card-line">
+        <span>{c.line.text}</span>
+        {c.line.progress !== undefined && (
+          <div className="h-1.5 overflow-hidden rounded-full bg-black/10 dark:bg-white/10"><i className="block h-full rounded-full" style={{ width: `${c.line.progress}%`, background: tone }} /></div>
+        )}
+      </div>
+      <div className="flex-1" />
+      <div className="grid grid-cols-3 items-stretch gap-2">
+        {c.stats.map((x) => (
+          <div key={x.label} className="min-w-0 rounded-lg border px-1.5 py-2 text-center" data-testid={x.testId}>
+            <p className="line-clamp-2 text-[13px] leading-tight font-bold break-words text-foreground" title={x.value}>{x.value}</p>
+            <p className="mt-0.5 line-clamp-2 text-[11px] leading-tight text-muted-foreground" title={x.label}>{x.label}</p>
+          </div>
+        ))}
+      </div>
+      <div className="flex items-stretch gap-2">
+        <Button onClick={() => router.push(c.primary.href)} className="flex-1 gap-1.5 text-[13px]" data-testid={c.primary.testId}>
+          <Settings2 size={14} /> {c.primary.label}
+        </Button>
+        {c.pause && (
+          <Button variant="outline" size="icon" onClick={c.pause.onClick} title={c.pause.title} className={c.pause.paused ? "text-[#16a34a]" : "text-[#d97706]"}>
+            {c.pause.paused ? <Play size={14} /> : <Pause size={14} />}
+          </Button>
+        )}
+        <Button variant="outline" size="icon" onClick={c.onDelete} title="Remove" className="border-destructive/20 bg-destructive/6 text-destructive">
+          <Trash2 size={14} />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+const PAGE_SIZE = 12;
+const CHANNEL_NAME = { website: "Website", whatsapp: "WhatsApp", instagram: "Instagram" } as const;
 
 // One page for everything the user has subscribed to: chatbots (their own
 // Chatbot docs) next to agents and automations (UserModule docs). Adding a
 // new service happens on /dashboard/services (Browse Services).
 export function MyModulesPage() {
-  const { colors } = useTheme();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [agents, setAgents] = useState<UserModule[]>([]);
@@ -234,6 +314,8 @@ export function MyModulesPage() {
   const [kindFilter, setKindFilter] = useState<"all" | "chatbot" | "pipeline">("all");
   const [deleteTarget, setDeleteTarget] = useState<UserModule | null>(null);
   const [deleteBot, setDeleteBot] = useState<MyChatbot | null>(null);
+  const [page, setPage] = useState(1);
+  useEffect(() => { setPage(1); }, [search, statusFilter, kindFilter]);
 
   useEffect(() => { fetchModules(); }, []);
 
@@ -325,6 +407,62 @@ export function MyModulesPage() {
     return `${module.scheduleFrequency === "daily" ? "Daily" : "Weekly"} ${hour}:${String(m).padStart(2, "0")} ${ampm}`;
   };
 
+  const botCards: CardModel[] = filteredBots.map((bot) => {
+    const meta = CHATBOT_TEMPLATE_META[bot.template || "custom"] || CHATBOT_TEMPLATE_META.custom;
+    const b = bot.billing || {};
+    const bs = b.status || "trial";
+    const channels = (["website", "whatsapp", "instagram"] as const).filter((ch) => bot.channels?.[ch]?.enabled);
+    const blocked = ["past_due", "suspended", "cancelled"].includes(bs) && !b.isFreeForever;
+    const days = bs === "trial" ? trialDaysLeft(b.trialEndsAt) : null;
+    let line = billingLine({ status: bs, trialEnd: b.trialEndsAt, next: b.nextBillingDate, fee: b.monthlyFee, currency: b.currency, free: b.isFreeForever });
+    if (!blocked && bot.status === "draft") line = { text: "Draft — not answering yet. Switch it on in Overview when it's ready.", tone: "brand" };
+    else if (!blocked && bot.status === "inactive") line = { text: "Paused — switch it back on in Overview any time", tone: "mute" };
+    return {
+      key: `bot-${bot._id}`, testId: "my-chatbot-card", icon: meta.emoji, color: "#db2777", title: bot.name, type: "chatbot",
+      desc: bot.description || `${meta.name} chatbot for your website${channels.includes("whatsapp") ? ", WhatsApp" : ""}${channels.includes("instagram") ? " and Instagram" : ""}.`,
+      status: blocked ? { label: bs === "suspended" ? "Suspended" : bs === "cancelled" ? "Cancelled" : "Payment due", tone: "bad" }
+        : bot.status === "active" ? { label: "Live", tone: "ok" } : bot.status === "draft" ? { label: "Draft", tone: "warn" } : { label: "Paused", tone: "mute" },
+      tier: tierName(b.tier), line,
+      stats: [
+        days !== null ? { label: "Trial left", value: `${days} day${days === 1 ? "" : "s"}` }
+          : { label: "Next payment", value: b.isFreeForever ? "Free" : blocked ? "Due now" : shortDate(b.nextBillingDate) || "—" },
+        { label: "Channels", value: channels.length ? channels.map((ch) => CHANNEL_NAME[ch]).join(", ") : "None yet" },
+        { label: "Per month", value: b.isFreeForever ? "Free" : price(b.monthlyFee, b.currency) },
+      ],
+      primary: { label: "Configure", href: `/dashboard/chatbots/${bot._id}` },
+      onDelete: () => setDeleteBot(bot),
+    };
+  });
+  const moduleCards: CardModel[] = filtered.map((m) => {
+    const svc = m.moduleId;
+    const tracker = m.pipelineType === "document_tracker";
+    const running = ["active", "trial"].includes(m.status);
+    let line = billingLine({ status: m.status, trialEnd: m.trialEndDate, next: m.nextRenewalDate, fee: m.plan?.monthlyFee, currency: m.plan?.currency, free: m.isFreeForever });
+    if (m.status === "paused") line = { text: tracker ? "Paused — no reminders are sent until you resume" : "Paused — resume any time", tone: "mute" };
+    const statusLabel: Record<string, { label: string; tone: Tone }> = {
+      active: { label: "Active", tone: "ok" }, trial: { label: "Trial", tone: "warn" }, paused: { label: "Paused", tone: "mute" },
+      expired: { label: "Payment due", tone: "bad" }, suspended: { label: "Suspended", tone: "bad" }, cancelled: { label: "Cancelled", tone: "mute" },
+    };
+    return {
+      key: `svc-${m._id}`, testId: "my-service-card", icon: svc?.icon || "🤖", color: svc?.color || "#7c3aed", title: m.name, type: m.moduleType,
+      desc: svc?.tagline || (m.name !== m.moduleName ? m.moduleName : "") || m.niche || "",
+      status: statusLabel[m.status] || { label: m.status, tone: "mute" }, tier: m.isFreeForever ? "Free" : tierName(m.plan?.tier), line,
+      stats: cardStats(m),
+      primary: { label: "Open", href: `/dashboard/modules/${m._id}`, testId: "open-service" },
+      pause: ["active", "trial", "paused"].includes(m.status) ? {
+        paused: !running,
+        title: tracker ? (running ? "Pause reminders" : "Resume reminders") : (running ? "Pause" : "Resume"),
+        onClick: () => toggleModule(m._id),
+      } : undefined,
+      onDelete: () => setDeleteTarget(m),
+    };
+  });
+  const cards = [...botCards, ...moduleCards];
+  const pages = Math.max(1, Math.ceil(cards.length / PAGE_SIZE));
+  const current = Math.min(page, pages);
+  const pageCards = cards.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+  const go = (n: number) => { setPage(n); window.scrollTo({ top: 0, behavior: "smooth" }); };
+
   return (
     <div>
       {/* Header */}
@@ -385,124 +523,20 @@ export function MyModulesPage() {
           </Button>
         </div>
       ) : (
-        <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))" }}>
-          {filteredBots.map((bot) => {
-            const meta = CHATBOT_TEMPLATE_META[bot.template || "custom"] || CHATBOT_TEMPLATE_META.custom;
-            const st = BOT_STATUS[bot.status] || BOT_STATUS.draft;
-            const days = bot.billing?.status === "trial" ? trialDaysLeft(bot.billing?.trialEndsAt) : null;
-            const channels = (["website", "whatsapp", "instagram"] as const).filter((c) => bot.channels?.[c]?.enabled);
-            return (
-              <div key={bot._id} className="flex flex-col rounded-xl border bg-card p-4.5" data-testid="my-chatbot-card">
-                <div className="mb-2.5 flex items-start justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded-[10px] border border-primary/20 bg-primary/[0.06] text-xl">{meta.emoji}</div>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-foreground">{bot.name}</p>
-                      <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                        <MessageCircle size={10} /> {meta.name} chatbot · {bot.billing?.tier === "pro" ? "Pro" : bot.billing?.tier === "custom" ? "Custom" : "Basic"}
-                      </p>
-                    </div>
-                  </div>
-                  <span className={cn("shrink-0 rounded-full px-2 py-0.75 text-[10px] font-semibold", st.className)}>{st.label}</span>
-                </div>
-                <div className="mb-3 flex gap-1.5">
-                  <div className="flex-1 rounded-md border bg-background px-2 py-1.5 text-center">
-                    <p className="text-[11px] font-bold text-foreground">{days !== null ? `${days} day${days === 1 ? "" : "s"}` : bot.billing?.status === "active" ? "Paid" : "—"}</p>
-                    <p className="text-[10px] text-muted-foreground">{days !== null ? "Trial left" : "Billing"}</p>
-                  </div>
-                  <div className="flex-1 rounded-md border bg-background px-2 py-1.5 text-center">
-                    <p className="truncate text-[11px] font-bold text-foreground capitalize">{channels.length ? channels.join(", ") : "None yet"}</p>
-                    <p className="text-[10px] text-muted-foreground">Channels</p>
-                  </div>
-                </div>
-                <div className="mt-auto flex items-stretch gap-1.5">
-                  <Button onClick={() => router.push(`/dashboard/chatbots/${bot._id}`)} className="flex-1 gap-1.5 text-xs">
-                    <Settings2 size={13} /> Configure
-                  </Button>
-                  <Button variant="outline" size="icon" onClick={() => setDeleteBot(bot)} title="Delete" className="border-destructive/20 bg-destructive/6 text-destructive">
-                    <Trash2 size={13} />
-                  </Button>
-                </div>
-              </div>
-            );
-          })}
-          {filtered.map((module) => {
-            const scClass = STATUS_CONFIG[module.status] || STATUS_CONFIG.paused;
-            return (
-              <div key={module._id} className="rounded-xl border bg-card p-4.5">
-                {/* Card header */}
-                <div className="mb-2.5 flex items-start justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div
-                      className="flex size-10 shrink-0 items-center justify-center rounded-[10px] border text-xl"
-                      style={{ background: `${(module.moduleId as any)?.color || "#7c3aed"}15`, borderColor: `${(module.moduleId as any)?.color || "#7c3aed"}25` }}
-                    >
-                      {(module.moduleId as any)?.icon || "🤖"}
-                    </div>
-                    <div>
-                      <p className="text-sm font-semibold text-foreground">{module.name}</p>
-                      <p className="text-[11px] text-muted-foreground">{module.moduleName}</p>
-                    </div>
-                  </div>
-                  <span className={cn("rounded-full px-2 py-0.75 text-[10px] font-semibold", scClass)}>
-                    {module.status}
-                  </span>
-                </div>
-
-                {/* Niche */}
-                {module.niche && (
-                  <p className="mb-2.5 text-xs leading-relaxed text-muted-foreground">{module.niche}</p>
-                )}
-
-                {/* Stats row */}
-                <div className="mb-3 flex gap-1.5">
-                  {cardStats(module).map((s, i) => (
-                    <div key={i} className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1.5 text-center" data-testid={s.testId}>
-                      <p className="overflow-hidden text-[11px] font-bold text-ellipsis whitespace-nowrap text-foreground">{s.value}</p>
-                      <p className="overflow-hidden text-[10px] text-ellipsis whitespace-nowrap text-muted-foreground" title={s.label}>{s.label}</p>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Pipeline status widget */}
-                <div className="mb-2.5">
-                  <PipelineStatusWidget
-                    userModuleId={module._id}
-                    colors={colors}
-                    onRunNow={() => router.push(`/dashboard/modules/${module._id}`)}
-                  />
-                </div>
-
-                {/* Configure & Run button + pause + delete */}
-                <div className="flex items-stretch gap-1.5">
-                  <Button onClick={() => router.push(`/dashboard/modules/${module._id}`)} className="flex-1 gap-1.5 text-xs" data-testid="open-service">
-                    <Settings2 size={13} /> Open
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={() => toggleModule(module._id)}
-                    title={module.pipelineType === "document_tracker"
-                      ? (["active", "trial"].includes(module.status) ? "Pause reminders" : "Resume reminders")
-                      : (["active", "trial"].includes(module.status) ? "Pause" : "Resume")}
-                    className={["active", "trial"].includes(module.status) ? "text-[#f59e0b]" : "text-[#22c55e]"}
-                  >
-                    {["active", "trial"].includes(module.status) ? <Pause size={13} /> : <Play size={13} />}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={() => setDeleteTarget(module)}
-                    title="Remove"
-                    className="border-destructive/20 bg-destructive/6 text-destructive"
-                  >
-                    <Trash2 size={13} />
-                  </Button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <>
+          <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 320px), 1fr))" }}>
+            {pageCards.map((c) => <ServiceCard key={c.key} c={c} />)}
+          </div>
+          {pages > 1 && (
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-1.5" data-testid="services-pager">
+              <Button variant="outline" size="sm" disabled={current <= 1} onClick={() => go(current - 1)}><ChevronLeft size={14} /> Previous</Button>
+              {Array.from({ length: pages }, (_, i) => i + 1).map((n) => (
+                <Button key={n} size="sm" variant={n === current ? "default" : "outline"} className="min-w-8" onClick={() => go(n)} aria-current={n === current ? "page" : undefined}>{n}</Button>
+              ))}
+              <Button variant="outline" size="sm" disabled={current >= pages} onClick={() => go(current + 1)}>Next <ChevronRight size={14} /></Button>
+            </div>
+          )}
+        </>
       )}
 
 
