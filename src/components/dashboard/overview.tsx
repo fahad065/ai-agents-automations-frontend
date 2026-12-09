@@ -1,770 +1,398 @@
 "use client";
 
+// Dashboard home. Customer: getting-started card (until the first service),
+// stat cards, "My services" and "Billing per service" tables. Admin: stat
+// cards, customer subscriptions, newest users, invoices & payments.
+// Numbers come from GET /dashboard/my/* and GET /dashboard/admin/*.
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useTheme } from "@/hooks/use-theme";
 import { useAuthStore } from "@/store/auth.store";
 import { api } from "@/lib/api";
 import {
-  Bot, Zap, Users, Package, TrendingUp,
-  Eye, Trash2, FileText,
-  ChevronLeft, ChevronRight,
-  CreditCard, Activity, DollarSign, Key, MessageCircle, ExternalLink,
+  CalendarClock, CreditCard, FileText, Key, LayoutGrid, Package, Receipt, Users, Wallet,
 } from "lucide-react";
 import { TrialBanner } from "./trial-banner";
+import {
+  FilterBar, ListCard, Pager, StatCard, StatusPill, TableBody, TableCell, TableHead, TableHeader, TableRow, TableShell,
+  TypePill, fmtDate, money, moneyList, openInvoice, usePagedList, Download,
+} from "./dashboard-lists";
+import { Button } from "@/components/ui/button";
 
-// ── Stat Card ─────────────────────────────────────────────────
-function StatCard({ label, value, sub, icon: Icon, color, onClick, loading }: {
-  label: string; value: string | number; sub?: string;
-  icon: any; color: string; onClick?: () => void; loading?: boolean;
-}) {
-  const { colors } = useTheme();
-  return (
-    <div
-      onClick={onClick}
-      style={{
-        background: colors.bgCard, border: `1px solid ${colors.border}`,
-        borderRadius: "12px", padding: "20px",
-        cursor: onClick ? "pointer" : "default",
-        transition: "all 0.2s",
-      }}
-      onMouseEnter={(e) => { if (onClick) (e.currentTarget as HTMLDivElement).style.borderColor = `${color}40`; }}
-      onMouseLeave={(e) => { if (onClick) (e.currentTarget as HTMLDivElement).style.borderColor = colors.border; }}
-    >
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "14px" }}>
-        <p style={{ fontSize: "13px", color: colors.textMuted, fontWeight: 500 }}>{label}</p>
-        <div style={{
-          width: "36px", height: "36px", borderRadius: "9px",
-          background: `${color}15`, border: `1px solid ${color}25`,
-          display: "flex", alignItems: "center", justifyContent: "center",
-        }}>
-          <Icon size={17} color={color} />
-        </div>
-      </div>
-      {loading ? (
-        <div style={{ height: "32px", background: colors.border, borderRadius: "6px", width: "50%", animation: "pulse 1.5s ease infinite" }} />
-      ) : (
-        <p style={{ fontSize: "26px", fontWeight: 700, color: colors.text, lineHeight: 1, marginBottom: "6px" }}>{value}</p>
-      )}
-      {sub && <p style={{ fontSize: "12px", color: colors.textMuted }}>{sub}</p>}
-      {onClick && <p style={{ fontSize: "11px", color: color, marginTop: "6px" }}>Click to view details →</p>}
-    </div>
-  );
-}
+const SERVICE_STATUSES = [
+  { value: "trial", label: "Trial" },
+  { value: "active", label: "Active" },
+  { value: "past_due", label: "Payment due" },
+  { value: "suspended", label: "Suspended" },
+  { value: "cancelled", label: "Cancelled" },
+];
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const tierLabel = (t: string) => (t === "pro" ? "Pro" : t === "custom" ? "Custom" : "Basic");
 
-// ── Status Badge ──────────────────────────────────────────────
-function StatusBadge({ status }: { status: string }) {
-  const map: Record<string, { color: string; bg: string; label: string }> = {
-    active:           { color: "#22c55e", bg: "rgba(34,197,94,0.1)",   label: "Active" },
-    complete:         { color: "#22c55e", bg: "rgba(34,197,94,0.1)",   label: "Complete" },
-    completed:        { color: "#22c55e", bg: "rgba(34,197,94,0.1)",   label: "Complete" },
-    paid:             { color: "#22c55e", bg: "rgba(34,197,94,0.1)",   label: "Paid" },
-    uploaded:         { color: "#22c55e", bg: "rgba(34,197,94,0.1)",   label: "Uploaded" },
-    running:          { color: "#7c3aed", bg: "rgba(124,58,237,0.1)",  label: "Running" },
-    generating_clips: { color: "#7c3aed", bg: "rgba(124,58,237,0.1)",  label: "Generating" },
-    trial:            { color: "#7c3aed", bg: "rgba(124,58,237,0.1)",  label: "Trial" },
-    draft:            { color: "#7c3aed", bg: "rgba(124,58,237,0.1)",  label: "Draft" },
-    pending:          { color: "#f59e0b", bg: "rgba(245,158,11,0.1)",  label: "Pending" },
-    paused:           { color: "#f59e0b", bg: "rgba(245,158,11,0.1)",  label: "Paused" },
-    inactive:         { color: "#f59e0b", bg: "rgba(245,158,11,0.1)",  label: "Inactive" },
-    failed:           { color: "#ef4444", bg: "rgba(239,68,68,0.1)",   label: "Failed" },
-    cancelled:        { color: "#6b7280", bg: "rgba(107,114,128,0.1)", label: "Cancelled" },
-    expired:          { color: "#6b7280", bg: "rgba(107,114,128,0.1)", label: "Expired" },
-  };
-  const s = map[status] || { color: "#6b7280", bg: "rgba(107,114,128,0.1)", label: status };
-  return (
-    <span style={{
-      fontSize: "11px", fontWeight: 600, padding: "3px 8px",
-      borderRadius: "9999px", background: s.bg, color: s.color, whiteSpace: "nowrap",
-    }}>{s.label}</span>
-  );
-}
-
-// ── Donut Chart ───────────────────────────────────────────────
-function DonutChart({ agents, automations, colors }: { agents: number; automations: number; colors: any }) {
-  const total = agents + automations || 1;
-  const agentPct = (agents / total) * 100;
-  const automationPct = (automations / total) * 100;
-  const r = 54;
-  const circ = 2 * Math.PI * r;
-  const agentDash = (agentPct / 100) * circ;
-  const automationDash = (automationPct / 100) * circ;
-
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: "24px", justifyContent: "center", padding: "16px 0" }}>
-      <svg width="130" height="130" viewBox="0 0 130 130">
-        <circle cx="65" cy="65" r={r} fill="none" stroke={colors.border} strokeWidth="14" />
-        <circle cx="65" cy="65" r={r} fill="none" stroke="#7c3aed" strokeWidth="14"
-          strokeDasharray={`${agentDash} ${circ - agentDash}`}
-          strokeDashoffset={circ / 4} strokeLinecap="round" />
-        <circle cx="65" cy="65" r={r} fill="none" stroke="#22c55e" strokeWidth="14"
-          strokeDasharray={`${automationDash} ${circ - automationDash}`}
-          strokeDashoffset={circ / 4 - agentDash} strokeLinecap="round" />
-        <text x="65" y="60" textAnchor="middle" fontSize="20" fontWeight="700" fill={colors.text}>{agents + automations}</text>
-        <text x="65" y="78" textAnchor="middle" fontSize="11" fill={colors.textMuted}>total</text>
-      </svg>
-      <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          <div style={{ width: "10px", height: "10px", borderRadius: "50%", background: "#7c3aed" }} />
-          <span style={{ fontSize: "13px", color: colors.textMuted }}>Agents</span>
-          <span style={{ fontSize: "13px", fontWeight: 700, color: colors.text, marginLeft: "auto" }}>{agents}</span>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          <div style={{ width: "10px", height: "10px", borderRadius: "50%", background: "#22c55e" }} />
-          <span style={{ fontSize: "13px", color: colors.textMuted }}>Automations</span>
-          <span style={{ fontSize: "13px", fontWeight: 700, color: colors.text, marginLeft: "auto" }}>{automations}</span>
-        </div>
-        <div style={{ borderTop: `1px solid ${colors.border}`, paddingTop: "8px", display: "flex", alignItems: "center", gap: "8px" }}>
-          <div style={{ width: "10px", height: "10px", borderRadius: "50%", background: colors.border }} />
-          <span style={{ fontSize: "12px", color: colors.textMuted }}>Usage</span>
-          <span style={{ fontSize: "12px", color: colors.textMuted, marginLeft: "auto" }}>{Math.round(agentPct)}% / {Math.round(automationPct)}%</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ── Bar Chart ─────────────────────────────────────────────────
-function BarChart({ data, color, label }: {
-  data: { _id: string; count: number }[];
-  color: string; label: string;
-}) {
-  const { colors } = useTheme();
-  if (!data?.length) return (
-    <div style={{ background: colors.bgCard, border: `1px solid ${colors.border}`, borderRadius: "12px", padding: "20px" }}>
-      <p style={{ fontSize: "14px", fontWeight: 600, color: colors.text, marginBottom: "16px" }}>{label}</p>
-      <div style={{ height: "80px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <p style={{ fontSize: "13px", color: colors.textMuted }}>No data yet</p>
-      </div>
-    </div>
-  );
-  const max = Math.max(...data.map(d => d.count), 1);
-  const last14 = data.slice(-14);
-  return (
-    <div style={{ background: colors.bgCard, border: `1px solid ${colors.border}`, borderRadius: "12px", padding: "20px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
-        <p style={{ fontSize: "14px", fontWeight: 600, color: colors.text }}>{label}</p>
-        <p style={{ fontSize: "12px", color: colors.textMuted }}>
-          Total: {data.reduce((s, d) => s + d.count, 0)}
-        </p>
-      </div>
-      <div style={{ display: "flex", alignItems: "flex-end", gap: "4px", height: "80px" }}>
-        {last14.map(d => (
-          <div key={d._id} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: "4px" }}>
-            <div
-              title={`${d._id}: ${d.count}`}
-              style={{
-                width: "100%", height: `${Math.max(4, (d.count / max) * 72)}px`,
-                background: color, borderRadius: "3px", opacity: 0.85, transition: "height 0.3s",
-              }}
-            />
-            <span style={{ fontSize: "9px", color: colors.textMuted, transform: "rotate(-45deg)", transformOrigin: "center", display: "block", whiteSpace: "nowrap" }}>
-              {d._id.slice(5)}
-            </span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-interface SubscribedItem {
-  key: string; name: string; type: "agent" | "automation" | "chatbot";
-  status: string; href: string;
-}
-
-// ── Main Component ────────────────────────────────────────────
 export function DashboardOverview() {
-  const { colors } = useTheme();
   const { user } = useAuthStore();
-  const router = useRouter();
   const isAdmin = user?.role === "admin";
-  const isVerified = !!user?.auth?.isEmailVerified;
-
-  const [loading, setLoading] = useState(true);
-
-  const [adminStats, setAdminStats] = useState({
-    totalUsers: 0, activeUsers: 0, newUsersThisMonth: 0,
-    trialUsers: 0, freeForeverUsers: 0,
-    totalAgents: 0, activeAgents: 0,
-    uploadedVideos: 0, totalPipelines: 0,
-    failedPipelines: 0, successRate: 0, totalApiCost: 0,
-  });
-
-  const [adminCharts, setAdminCharts] = useState<{
-    videosByDay: { _id: string; count: number }[];
-    usersByDay: { _id: string; count: number }[];
-  }>({ videosByDay: [], usersByDay: [] });
-
-  const [userStats, setUserStats] = useState({
-    totalAgents: 0, totalAutomations: 0, totalChatbots: 0,
-    totalApiKeys: 0, totalBilled: 0, totalRuns: 0,
-  });
-  const [subscribedItems, setSubscribedItems] = useState<SubscribedItem[]>([]);
-  const [recentBilling, setRecentBilling] = useState<any[]>([]);
-
-  const [tableData, setTableData] = useState<any[]>([]);
-  const [tableTotal, setTableTotal] = useState(0);
-  const [tablePage, setTablePage] = useState(1);
-  const [tableType] = useState("all");
-  const tableLimit = 5;
-
-  const [chartData, setChartData] = useState({ agents: 0, automations: 0 });
-
-  useEffect(() => { fetchAll(); }, []);
-  useEffect(() => { fetchTable(); }, [tablePage, tableType]);
-
-  const fetchAll = async () => {
-    setLoading(true);
-    try {
-      if (isAdmin) {
-        const res = await api.get("/admin/overview").catch(() => ({ data: null }));
-        const overview = res.data;
-        if (overview?.stats) {
-          setAdminStats({
-            totalUsers: overview.stats.totalUsers || 0,
-            activeUsers: overview.stats.activeUsers || 0,
-            newUsersThisMonth: overview.stats.newUsersThisMonth || 0,
-            trialUsers: overview.stats.trialUsers || 0,
-            freeForeverUsers: overview.stats.freeForeverUsers || 0,
-            totalAgents: overview.stats.totalAgents || 0,
-            activeAgents: overview.stats.activeAgents || 0,
-            uploadedVideos: overview.stats.uploadedVideos || 0,
-            totalPipelines: overview.stats.totalPipelines || 0,
-            failedPipelines: overview.stats.failedPipelines || 0,
-            successRate: overview.stats.successRate || 0,
-            totalApiCost: overview.stats.totalApiCost || 0,
-          });
-          setAdminCharts({
-            videosByDay: overview.charts?.videosByDay || [],
-            usersByDay: overview.charts?.usersByDay || [],
-          });
-          setChartData({ agents: overview.stats.totalAgents || 0, automations: 0 });
-        }
-      } else {
-        const [agentsRes, automationsRes, chatbotsRes, apiKeysRes, billRes, runsRes, recentBillRes] = await Promise.all([
-          api.get("/userservices/my?moduleType=agent").catch(() => ({ data: { data: [], total: 0 } })),
-          api.get("/userservices/my?moduleType=automation").catch(() => ({ data: { data: [], total: 0 } })),
-          api.get("/chatbots").catch(() => ({ data: [] })),
-          api.get("/api-keys").catch(() => ({ data: [] })),
-          api.get("/userservices/billing-summary").catch(() => ({ data: { total: 0, byModule: [] } })),
-          api.get("/pipeline-runs?limit=1").catch(() => ({ data: { total: 0 } })),
-          api.get("/billing?limit=5").catch(() => ({ data: { data: [] } })),
-        ]);
-
-        const agents = agentsRes.data?.data || [];
-        const automations = automationsRes.data?.data || [];
-        const chatbots = Array.isArray(chatbotsRes.data) ? chatbotsRes.data : [];
-        const apiKeys = Array.isArray(apiKeysRes.data) ? apiKeysRes.data : [];
-        const billing = billRes.data || {};
-
-        setUserStats({
-          totalAgents: agents.length,
-          totalAutomations: automations.length,
-          totalChatbots: chatbots.length,
-          totalApiKeys: apiKeys.length,
-          totalBilled: billing.total || 0,
-          totalRuns: runsRes.data?.total || 0,
-        });
-        setChartData({ agents: agents.length, automations: automations.length });
-        setRecentBilling(recentBillRes.data?.data || []);
-
-        const items: SubscribedItem[] = [
-          ...agents.map((a: any) => ({
-            key: `agent-${a._id}`, name: a.name || a.moduleName, type: "agent" as const,
-            status: a.status || "active", href: "/dashboard/modules",
-          })),
-          ...automations.map((a: any) => ({
-            key: `auto-${a._id}`, name: a.name || a.moduleName, type: "automation" as const,
-            status: a.status || "active", href: "/dashboard/modules",
-          })),
-          ...chatbots.map((c: any) => ({
-            key: `bot-${c._id}`, name: c.name, type: "chatbot" as const,
-            status: c.status || "draft", href: `/dashboard/chatbots/${c._id}`,
-          })),
-        ];
-        setSubscribedItems(items);
-      }
-    } catch {}
-    setLoading(false);
-  };
-
-  const fetchTable = async () => {
-    try {
-      const params = new URLSearchParams({
-        page: tablePage.toString(),
-        limit: tableLimit.toString(),
-        ...(tableType !== "all" && { moduleType: tableType }),
-      });
-      const res = await api.get(`/pipeline-runs?${params}`);
-      const isArray = Array.isArray(res.data);
-      setTableData(isArray ? res.data : (res.data?.data || []));
-      setTableTotal(isArray ? res.data.length : (res.data?.total || 0));
-    } catch {}
-  };
-
-  const deleteRun = async (runId: string) => {
-    if (!confirm("Delete this pipeline run?")) return;
-    try {
-      await api.delete(`/pipeline-runs/${runId}`);
-      fetchTable();
-    } catch {}
-  };
-
-  const totalTablePages = Math.ceil(tableTotal / tableLimit);
   const hour = new Date().getHours();
   const daypart = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const firstName = user?.name?.split(" ")[0] || "there";
-  const totalSubscribed = userStats.totalAgents + userStats.totalAutomations + userStats.totalChatbots;
-
-
-  const TYPE_META: Record<SubscribedItem["type"], { label: string; color: string; icon: any }> = {
-    agent: { label: "Agent", color: "#7c3aed", icon: Bot },
-    automation: { label: "Automation", color: "#22c55e", icon: Zap },
-    chatbot: { label: "Chatbot", color: "#ec4899", icon: MessageCircle },
-  };
 
   return (
     <div>
       <TrialBanner />
-
-      {/* ── ONBOARDING / WELCOME CARD — shown until email is verified ── */}
-      {!isAdmin && !loading && !isVerified && (
-        <div className="mb-6 overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.07] via-primary/[0.03] to-transparent">
-          <div className="p-6 sm:p-8">
-            <div className="mb-6 flex items-center gap-3.5">
-              <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-2xl">🚀</div>
-              <div>
-                <h2 className="text-lg font-bold text-foreground">
-                  {daypart}, {firstName}. Welcome to LogicMate!
-                </h2>
-                <p className="text-sm text-muted-foreground">
-                  AI agents, automations and chatbots — all running on your own API keys.
-                </p>
-              </div>
-            </div>
-
-            <div className="mb-6 grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-              {[
-                { step: 1, title: "Add your API keys", desc: "OpenAI and Atlas Cloud keys are required to run any pipeline", href: "/dashboard/api-keys", cta: "Add keys", color: "#f59e0b" },
-                { step: 2, title: "Choose a service", desc: "Browse agents, automations and chatbots in the marketplace", href: "/dashboard/modules", cta: "Browse marketplace", color: "#7c3aed" },
-                { step: 3, title: "Run your first pipeline", desc: "Click ‘Configure & Run’ — results delivered automatically", href: "/dashboard/modules", cta: "Get started", color: "#22c55e" },
-              ].map((item) => (
-                <div key={item.step} className="flex flex-col rounded-xl border bg-card p-4">
-                  <div
-                    className="mb-3 flex size-7 items-center justify-center rounded-full text-xs font-bold"
-                    style={{ background: `${item.color}15`, border: `1px solid ${item.color}30`, color: item.color }}
-                  >
-                    {item.step}
-                  </div>
-                  <p className="mb-1 text-sm font-semibold text-foreground">{item.title}</p>
-                  <p className="mb-4 flex-1 text-xs leading-relaxed text-muted-foreground">{item.desc}</p>
-                  <Link href={item.href} className="text-xs font-semibold no-underline" style={{ color: item.color }}>
-                    {item.cta} →
-                  </Link>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {[
-                { emoji: "🤖", text: "AI agents & automations" },
-                { emoji: "💬", text: "Ready-made chatbots" },
-                { emoji: "🔄", text: "Runs on your schedule" },
-                { emoji: "💰", text: "Bring your own API keys" },
-                { emoji: "📧", text: "Email notifications" },
-                { emoji: "🆓", text: "30-day free trial" },
-              ].map((item) => (
-                <span key={item.text} className="inline-flex items-center gap-1.5 rounded-full border bg-background px-3 py-1.5 text-xs text-muted-foreground">
-                  <span>{item.emoji}</span>{item.text}
-                </span>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── GREETING ── */}
-      <div style={{ marginBottom: "24px" }}>
-        {isAdmin ? (
-          <>
-            <h1 style={{ fontSize: "21px", fontWeight: 700, color: colors.text, marginBottom: "4px" }}>
-              {daypart}, {firstName} 👋
-            </h1>
-            <p style={{ fontSize: "14px", color: colors.textMuted }}>
-              Platform overview — all users, agents and pipelines.
-            </p>
-          </>
-        ) : isVerified ? (
-          <>
-            <h1 style={{ fontSize: "21px", fontWeight: 700, color: colors.text, marginBottom: "4px" }}>
-              {daypart}, {firstName}. Welcome back!
-            </h1>
-            <p style={{ fontSize: "14px", color: colors.textMuted }}>
-              Here&apos;s your account overview.
-            </p>
-          </>
-        ) : (
-          <p style={{ fontSize: "14px", color: colors.textMuted }}>
-            Your stats below update as soon as you add a module.
-          </p>
-        )}
-      </div>
-
-      {/* ── ADMIN STATS ── */}
-      {isAdmin && (
-        <>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: "14px", marginBottom: "16px" }}>
-            <StatCard label="Total Users" value={loading ? "—" : adminStats.totalUsers}
-              sub={`+${adminStats.newUsersThisMonth} this month`}
-              icon={Users} color="#3b82f6" loading={loading}
-              onClick={() => router.push("/dashboard/users")} />
-            <StatCard label="Active Users" value={loading ? "—" : adminStats.activeUsers}
-              sub="With active account"
-              icon={Activity} color="#22c55e" loading={loading} />
-            <StatCard label="Trial Users" value={loading ? "—" : adminStats.trialUsers}
-              sub={`${adminStats.freeForeverUsers} free forever`}
-              icon={Package} color="#f59e0b" loading={loading} />
-            <StatCard label="Total Agents" value={loading ? "—" : adminStats.totalAgents}
-              sub={`${adminStats.activeAgents} active`}
-              icon={Bot} color="#7c3aed" loading={loading}
-              onClick={() => router.push("/dashboard/customer-services")} />
-            <StatCard label="Pipeline Runs" value={loading ? "—" : adminStats.totalPipelines}
-              sub={`${adminStats.failedPipelines} failed`}
-              icon={TrendingUp} color="#a78bfa" loading={loading}
-              onClick={() => router.push(isAdmin ? "/dashboard/customer-services" : "/dashboard/modules")} />
-            <StatCard label="Total API Cost" value={loading ? "—" : `$${adminStats.totalApiCost?.toFixed(2)}`}
-              sub="All users combined"
-              icon={DollarSign} color="#f59e0b" loading={loading} />
-          </div>
-
-          {!loading && (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "16px", marginBottom: "24px" }}>
-              <BarChart data={adminCharts.videosByDay} color="#7c3aed" label="Videos uploaded (last 30 days)" />
-              <BarChart data={adminCharts.usersByDay} color="#22c55e" label="New signups (last 30 days)" />
-            </div>
-          )}
-        </>
-      )}
-
-      {/* ── USER STATS ── */}
-      {!isAdmin && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: "14px", marginBottom: "24px" }}>
-          <StatCard
-            label="Total Billed"
-            value={loading ? "—" : `$${userStats.totalBilled.toFixed(2)}`}
-            sub="Across all services"
-            icon={DollarSign} color="#f59e0b" loading={loading}
-            onClick={() => router.push("/dashboard/billing")} />
-          <StatCard
-            label="Subscribed Services"
-            value={loading ? "—" : totalSubscribed}
-            sub={loading ? undefined : `Agents: ${userStats.totalAgents} · Automations: ${userStats.totalAutomations} · Chatbots: ${userStats.totalChatbots}`}
-            icon={Package} color="#7c3aed" loading={loading}
-            onClick={() => router.push("/dashboard/modules")} />
-          <StatCard
-            label="API Keys"
-            value={loading ? "—" : userStats.totalApiKeys}
-            sub="Connected providers"
-            icon={Key} color="#3b82f6" loading={loading}
-            onClick={() => router.push("/dashboard/api-keys")} />
-          <StatCard
-            label="Chatbots"
-            value={loading ? "—" : userStats.totalChatbots}
-            sub="Live & draft bots"
-            icon={MessageCircle} color="#ec4899" loading={loading}
-            onClick={() => router.push("/dashboard/modules")} />
-          <StatCard
-            label="Pipeline Runs"
-            value={loading ? "—" : userStats.totalRuns}
-            sub="Total runs"
-            icon={TrendingUp} color="#22c55e" loading={loading}
-            onClick={() => router.push(isAdmin ? "/dashboard/customer-services" : "/dashboard/modules")} />
-        </div>
-      )}
-
-      {/* ── TWO COLUMN LAYOUT ── */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "16px", marginBottom: "24px", alignItems: "start" }}>
-
-        {/* Pipelines table */}
-        <div style={{ background: colors.bgCard, border: `1px solid ${colors.border}`, borderRadius: "12px", overflow: "hidden" }}>
-          <div style={{
-            display: "flex", alignItems: "center", justifyContent: "space-between",
-            padding: "14px 18px", borderBottom: `1px solid ${colors.border}`, flexWrap: "wrap", gap: "10px",
-          }}>
-            <h2 style={{ fontSize: "14px", fontWeight: 600, color: colors.text }}>
-              {isAdmin ? "All Pipeline Runs" : "Recent Pipeline Runs"}
-            </h2>
-            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-              <Link href={isAdmin ? "/dashboard/customer-services" : "/dashboard/modules"} style={{ fontSize: "12px", color: "#a78bfa", textDecoration: "none", whiteSpace: "nowrap" }}>
-                View all →
-              </Link>
-            </div>
-          </div>
-
-          <div style={{
-            display: "grid", gridTemplateColumns: "1fr 90px 80px",
-            gap: "10px", padding: "10px 18px",
-            background: colors.bg, borderBottom: `1px solid ${colors.border}`,
-          }}>
-            {["Title / Niche", "Status", "Actions"].map((h) => (
-              <span key={h} style={{ fontSize: "11px", fontWeight: 600, color: colors.textMuted }}>{h}</span>
-            ))}
-          </div>
-
-          {tableData.length === 0 ? (
-            <div style={{ padding: "40px", textAlign: "center" }}>
-              <FileText size={28} color={colors.textMuted} style={{ margin: "0 auto 12px" }} />
-              <p style={{ fontSize: "14px", fontWeight: 600, color: colors.text, marginBottom: "6px" }}>
-                {!isAdmin && totalSubscribed === 0 ? "No services added yet" : "No pipeline runs yet"}
-              </p>
-              <p style={{ fontSize: "13px", color: colors.textMuted, marginBottom: "16px" }}>
-                {!isAdmin && totalSubscribed === 0
-                  ? "Add a service and run your first pipeline to see results here"
-                  : "Your first video will appear here after the pipeline runs"}
-              </p>
-              {!isAdmin && totalSubscribed === 0 && (
-                <Link href="/dashboard/modules" style={{
-                  display: "inline-flex", alignItems: "center", gap: "6px",
-                  padding: "9px 18px", borderRadius: "8px",
-                  background: "#7c3aed", color: "white",
-                  textDecoration: "none", fontSize: "13px", fontWeight: 600,
-                }}>
-                  Browse marketplace →
-                </Link>
-              )}
-              {!isAdmin && totalSubscribed > 0 && (
-                <Link href="/dashboard/modules" style={{
-                  display: "inline-flex", alignItems: "center", gap: "6px",
-                  padding: "9px 18px", borderRadius: "8px",
-                  border: `1px solid ${colors.border}`, background: colors.bgCard,
-                  color: colors.textMuted, textDecoration: "none", fontSize: "13px",
-                }}>
-                  Go to my modules →
-                </Link>
-              )}
-            </div>
-          ) : (
-            tableData.map((run, i) => (
-              <div key={run._id} style={{
-                display: "grid", gridTemplateColumns: "1fr 90px 80px",
-                gap: "10px", padding: "12px 18px", alignItems: "center",
-                borderBottom: i < tableData.length - 1 ? `1px solid ${colors.border}` : "none",
-              }}>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "2px" }}>
-                    <span style={{
-                      fontSize: "10px", fontWeight: 600, padding: "2px 6px",
-                      borderRadius: "4px", background: "rgba(124,58,237,0.08)",
-                      color: "#a78bfa", flexShrink: 0,
-                    }}>
-                      {run.moduleType || "—"}
-                    </span>
-                  </div>
-                  <p style={{ fontSize: "13px", color: colors.text, fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                    {run.title || "Untitled"}
-                  </p>
-                  <p style={{ fontSize: "11px", color: colors.textMuted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                    {run.niche || run.runId?.slice(0, 14) + "..."}
-                  </p>
-                </div>
-                <StatusBadge status={run.status} />
-                <div style={{ display: "flex", gap: "5px" }}>
-                  <Link href={run.agentId ? `/dashboard/modules/${run.agentId}?tab=runs` : "/dashboard/modules"} title="View logs" style={{
-                    width: "26px", height: "26px", borderRadius: "6px",
-                    border: `1px solid ${colors.border}`, background: colors.bg,
-                    color: colors.textMuted, display: "flex", alignItems: "center", justifyContent: "center",
-                    textDecoration: "none",
-                  }}>
-                    <Eye size={11} />
-                  </Link>
-                  {run.resultUrl && (
-                    <a href={run.resultUrl} target="_blank" rel="noopener noreferrer" title="Open the result" style={{
-                      width: "26px", height: "26px", borderRadius: "6px",
-                      border: "1px solid rgba(239,68,68,0.2)", background: "rgba(239,68,68,0.06)",
-                      color: "#ef4444", display: "flex", alignItems: "center", justifyContent: "center",
-                    }}>
-                      <ExternalLink size={11} />
-                    </a>
-                  )}
-                  <button onClick={() => deleteRun(run.runId)} title="Delete" style={{
-                    width: "26px", height: "26px", borderRadius: "6px", cursor: "pointer",
-                    border: "1px solid rgba(239,68,68,0.15)", background: "transparent",
-                    color: "#ef4444", display: "flex", alignItems: "center", justifyContent: "center",
-                  }}>
-                    <Trash2 size={11} />
-                  </button>
-                </div>
-              </div>
-            ))
-          )}
-
-          {totalTablePages > 1 && (
-            <div style={{
-              display: "flex", alignItems: "center", justifyContent: "space-between",
-              padding: "12px 18px", borderTop: `1px solid ${colors.border}`,
-            }}>
-              <span style={{ fontSize: "12px", color: colors.textMuted }}>
-                {(tablePage - 1) * tableLimit + 1}–{Math.min(tablePage * tableLimit, tableTotal)} of {tableTotal}
-              </span>
-              <div style={{ display: "flex", gap: "4px" }}>
-                <button onClick={() => setTablePage(p => Math.max(1, p - 1))} disabled={tablePage === 1} style={{
-                  width: "28px", height: "28px", borderRadius: "6px", cursor: tablePage === 1 ? "not-allowed" : "pointer",
-                  border: `1px solid ${colors.border}`, background: colors.bgCard, color: colors.text,
-                  display: "flex", alignItems: "center", justifyContent: "center", opacity: tablePage === 1 ? 0.5 : 1,
-                }}>
-                  <ChevronLeft size={13} />
-                </button>
-                <button onClick={() => setTablePage(p => Math.min(totalTablePages, p + 1))} disabled={tablePage === totalTablePages} style={{
-                  width: "28px", height: "28px", borderRadius: "6px", cursor: tablePage === totalTablePages ? "not-allowed" : "pointer",
-                  border: `1px solid ${colors.border}`, background: colors.bgCard, color: colors.text,
-                  display: "flex", alignItems: "center", justifyContent: "center", opacity: tablePage === totalTablePages ? 0.5 : 1,
-                }}>
-                  <ChevronRight size={13} />
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Right column */}
-        <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-
-          {isAdmin ? (
-            <>
-              <div style={{ background: colors.bgCard, border: `1px solid ${colors.border}`, borderRadius: "12px", overflow: "hidden" }}>
-                <div style={{ padding: "14px 18px", borderBottom: `1px solid ${colors.border}` }}>
-                  <h2 style={{ fontSize: "14px", fontWeight: 600, color: colors.text }}>Services Breakdown</h2>
-                </div>
-                <DonutChart agents={chartData.agents} automations={chartData.automations} colors={colors} />
-              </div>
-              <div style={{ background: colors.bgCard, border: `1px solid ${colors.border}`, borderRadius: "12px", overflow: "hidden" }}>
-                <div style={{ padding: "14px 18px", borderBottom: `1px solid ${colors.border}` }}>
-                  <h2 style={{ fontSize: "14px", fontWeight: 600, color: colors.text }}>Cost Summary</h2>
-                </div>
-                <div style={{ padding: "16px 18px", display: "flex", flexDirection: "column", gap: "10px" }}>
-                  {[
-                    { label: "Total API Cost", value: `$${adminStats.totalApiCost?.toFixed(2)}`, color: "#f59e0b" },
-                    { label: "Success Rate", value: `${adminStats.successRate}%`, color: "#22c55e" },
-                    { label: "Failed Pipelines", value: adminStats.failedPipelines, color: "#ef4444" },
-                  ].map((item) => (
-                    <div key={item.label} style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <span style={{ fontSize: "13px", color: colors.textMuted }}>{item.label}</span>
-                      <span style={{ fontSize: "14px", fontWeight: 700, color: item.color }}>{item.value}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </>
-          ) : (
-            <>
-              {/* Recent Billing */}
-              <div style={{ background: colors.bgCard, border: `1px solid ${colors.border}`, borderRadius: "12px", overflow: "hidden" }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 18px", borderBottom: `1px solid ${colors.border}` }}>
-                  <h2 style={{ fontSize: "14px", fontWeight: 600, color: colors.text }}>Recent Billing</h2>
-                  <Link href="/dashboard/billing" style={{ fontSize: "12px", color: "#a78bfa", textDecoration: "none" }}>
-                    View all →
-                  </Link>
-                </div>
-                {recentBilling.length === 0 ? (
-                  <div style={{ padding: "32px 18px", textAlign: "center" }}>
-                    <CreditCard size={22} color={colors.textMuted} style={{ margin: "0 auto 8px" }} />
-                    <p style={{ fontSize: "13px", color: colors.textMuted }}>No billing activity yet</p>
-                  </div>
-                ) : (
-                  <div>
-                    {recentBilling.map((b, i) => (
-                      <div key={b._id} style={{
-                        display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px",
-                        padding: "12px 18px",
-                        borderBottom: i < recentBilling.length - 1 ? `1px solid ${colors.border}` : "none",
-                      }}>
-                        <div style={{ minWidth: 0 }}>
-                          <p style={{ fontSize: "13px", fontWeight: 500, color: colors.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                            {b.moduleName || b.description || "Charge"}
-                          </p>
-                          <p style={{ fontSize: "11px", color: colors.textMuted }}>
-                            {new Date(b.billingDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
-                          </p>
-                        </div>
-                        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
-                          <span style={{ fontSize: "13px", fontWeight: 700, color: colors.text }}>${(b.amount || 0).toFixed(2)}</span>
-                          <StatusBadge status={b.status} />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Subscribed Services */}
-              <div style={{ background: colors.bgCard, border: `1px solid ${colors.border}`, borderRadius: "12px", overflow: "hidden" }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 18px", borderBottom: `1px solid ${colors.border}` }}>
-                  <h2 style={{ fontSize: "14px", fontWeight: 600, color: colors.text }}>Subscribed Services</h2>
-                  <Link href="/dashboard/modules" style={{ fontSize: "12px", color: "#a78bfa", textDecoration: "none" }}>
-                    View all →
-                  </Link>
-                </div>
-                {subscribedItems.length === 0 ? (
-                  <div style={{ padding: "32px 18px", textAlign: "center" }}>
-                    <Package size={22} color={colors.textMuted} style={{ margin: "0 auto 8px" }} />
-                    <p style={{ fontSize: "13px", color: colors.textMuted, marginBottom: "12px" }}>Nothing subscribed yet</p>
-                    <Link href="/dashboard/modules" style={{
-                      display: "inline-flex", alignItems: "center", gap: "6px", padding: "7px 14px",
-                      borderRadius: "7px", background: "#7c3aed", color: "white",
-                      textDecoration: "none", fontSize: "12px", fontWeight: 600,
-                    }}>
-                      Browse marketplace →
-                    </Link>
-                  </div>
-                ) : (
-                  <div>
-                    {subscribedItems.slice(0, 8).map((item, i, arr) => {
-                      const meta = TYPE_META[item.type];
-                      const Icon = meta.icon;
-                      return (
-                        <Link key={item.key} href={item.href} style={{
-                          display: "flex", alignItems: "center", gap: "10px",
-                          padding: "11px 18px", textDecoration: "none",
-                          borderBottom: i < arr.length - 1 ? `1px solid ${colors.border}` : "none",
-                        }}>
-                          <div style={{
-                            width: "30px", height: "30px", borderRadius: "8px", flexShrink: 0,
-                            background: `${meta.color}15`, border: `1px solid ${meta.color}25`,
-                            display: "flex", alignItems: "center", justifyContent: "center",
-                          }}>
-                            <Icon size={14} color={meta.color} />
-                          </div>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <p style={{ fontSize: "13px", fontWeight: 500, color: colors.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                              {item.name}
-                            </p>
-                            <p style={{ fontSize: "11px", color: meta.color }}>{meta.label}</p>
-                          </div>
-                          <StatusBadge status={item.status} />
-                        </Link>
-                      );
-                    })}
-                    {subscribedItems.length > 8 && (
-                      <div style={{ padding: "10px 18px", textAlign: "center", borderTop: `1px solid ${colors.border}` }}>
-                        <Link href="/dashboard/modules" style={{ fontSize: "12px", color: "#a78bfa", textDecoration: "none" }}>
-                          +{subscribedItems.length - 8} more →
-                        </Link>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-
-      <style>{`
-        @keyframes spin { to { transform: rotate(360deg); } }
-        @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.4; } }
-      `}</style>
+      {isAdmin ? <AdminDashboard daypart={daypart} firstName={firstName} /> : <CustomerDashboard daypart={daypart} firstName={firstName} />}
     </div>
+  );
+}
+
+// ═══ Customer ════════════════════════════════════════════════════════════
+
+interface MySummary {
+  services: { total: number; agents: number; automations: number; chatbots: number };
+  monthlyFees: { currency: string; amount: number }[];
+  paidThisMonth: { currency: string; amount: number }[];
+  pendingPayments: number;
+  apiKeys: number;
+  nextPayment: { name: string; date: string; trial: boolean; amount: number; currency: string; link: string } | null;
+}
+
+function CustomerDashboard({ daypart, firstName }: { daypart: string; firstName: string }) {
+  const [s, setS] = useState<MySummary | null>(null);
+  useEffect(() => { api.get("/dashboard/my/summary").then((r) => setS(r.data)).catch(() => setS(null)); }, []);
+  const loading = !s;
+  const noServices = !!s && s.services.total === 0;
+
+  return (
+    <>
+      {noServices && <GettingStarted daypart={daypart} firstName={firstName} />}
+      {!noServices && (
+        <div className="mb-6">
+          <h1 className="mb-1 text-xl font-bold text-foreground">{daypart}, {firstName}. Welcome back!</h1>
+          <p className="text-sm text-muted-foreground">Here&apos;s your account at a glance.</p>
+        </div>
+      )}
+
+      <div className="mb-7 grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard testId="stat-services" label="My services" icon={Package} color="#7c3aed" loading={loading} href="/dashboard/modules"
+          value={s?.services.total ?? 0}
+          sub={s && `${plural(s.services.agents, "agent")} · ${plural(s.services.automations, "automation")} · ${plural(s.services.chatbots, "chatbot")}`} />
+        <StatCard testId="stat-fees" label="Monthly billing" icon={Wallet} color="#f59e0b" loading={loading} href="#billing"
+          value={s ? `${moneyList(s.monthlyFees)} / mo` : ""}
+          sub={s && <>All services together (free trials included at their price after the trial).<br />Paid this month: {moneyList(s.paidThisMonth)}{s.pendingPayments ? ` · ${plural(s.pendingPayments, "payment")} awaiting confirmation` : ""}</>} />
+        <StatCard testId="stat-keys" label="API keys" icon={Key} color="#0ea5e9" loading={loading} href="/dashboard/api-keys"
+          value={s?.apiKeys ?? 0} sub="Your own AI keys — your services use them, so you pay the AI provider directly." />
+        <StatCard testId="stat-next" label="Next payment" icon={CalendarClock} color="#16a34a" loading={loading} href={s?.nextPayment?.link ? `${s.nextPayment.link}?tab=billing` : undefined}
+          value={s?.nextPayment ? fmtDate(s.nextPayment.date) : "—"}
+          sub={s && (s.nextPayment
+            ? <>{s.nextPayment.name}: {money(s.nextPayment.amount, s.nextPayment.currency)}{s.nextPayment.trial ? " when the free trial ends" : ""}</>
+            : "Nothing due.")} />
+      </div>
+
+      <MyServicesTable />
+      <MyBillingTable />
+    </>
+  );
+}
+
+function GettingStarted({ daypart, firstName }: { daypart: string; firstName: string }) {
+  const steps = [
+    { step: 1, title: "Add your AI key", desc: "Add an OpenAI, Claude or Gemini key. Your services use your own key, so you pay the AI provider directly — we never charge for AI use.", href: "/dashboard/api-keys", cta: "Add a key", color: "#f59e0b" },
+    { step: 2, title: "Pick a service", desc: "Browse chatbots, agents and automations, choose Basic or Pro and start a 30-day free trial — no card needed.", href: "/dashboard/services", cta: "Browse services", color: "#7c3aed" },
+    { step: 3, title: "Set it up in My Services", desc: "Open the service in My Services: add your details, knowledge or documents, then switch it on. Each service has its own setup guide.", href: "/dashboard/modules", cta: "Go to My Services", color: "#16a34a" },
+  ];
+  return (
+    <div className="mb-6 overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.07] via-primary/[0.03] to-transparent" data-testid="getting-started">
+      <div className="p-6 sm:p-8">
+        <div className="mb-6 flex items-center gap-3.5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-2xl">🚀</div>
+          <div>
+            <h2 className="text-lg font-bold text-foreground">{daypart}, {firstName}. Welcome to LogicMate!</h2>
+            <p className="text-sm text-muted-foreground">Get your first service running in three steps.</p>
+          </div>
+        </div>
+        <div className="mb-6 grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+          {steps.map((item) => (
+            <div key={item.step} className="flex flex-col rounded-xl border bg-card p-4">
+              <div className="mb-3 flex size-7 items-center justify-center rounded-full text-xs font-bold"
+                style={{ background: `${item.color}15`, border: `1px solid ${item.color}30`, color: item.color }}>
+                {item.step}
+              </div>
+              <p className="mb-1 text-sm font-semibold text-foreground">{item.title}</p>
+              <p className="mb-4 flex-1 text-xs leading-relaxed text-muted-foreground">{item.desc}</p>
+              <Link href={item.href} className="text-xs font-semibold no-underline" style={{ color: item.color }}>{item.cta} →</Link>
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {[
+            { emoji: "💬", text: "Ready-made chatbots" },
+            { emoji: "🤖", text: "AI agents & automations" },
+            { emoji: "🔑", text: "Your own AI keys" },
+            { emoji: "📧", text: "Email alerts & reminders" },
+            { emoji: "🆓", text: "30-day free trial" },
+          ].map((item) => (
+            <span key={item.text} className="inline-flex items-center gap-1.5 rounded-full border bg-background px-3 py-1.5 text-xs text-muted-foreground">
+              <span>{item.emoji}</span>{item.text}
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface MyServiceRow { _id: string; name: string; type: string; status: string; tier: string; isFreeForever: boolean; live: boolean; nextPayment: string | null; createdAt: string; link: string }
+
+function MyServicesTable() {
+  const router = useRouter();
+  const list = usePagedList<MyServiceRow>("/dashboard/my/services");
+  return (
+    <ListCard id="my-services" title="My services" subtitle="Click a service to open it."
+      action={<Button size="sm" variant="outline" nativeButton={false} render={<Link href="/dashboard/services" />}>+ Add a service</Button>}>
+      <FilterBar list={list} placeholder="Search by name" statuses={SERVICE_STATUSES} testId="my-services-filter" />
+      <TableShell loading={list.loading} colSpan={6}
+        empty={!list.loading && !list.rows.length ? (list.filters.search || list.filters.type || list.filters.status ? "No services match." : <>No services yet — <Link href="/dashboard/services" className="text-primary">browse services</Link> to start a free trial.</>) : null}
+        footer={<Pager page={list.page} pages={list.pages} setPage={list.setPage} />}>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Service</TableHead><TableHead>Type</TableHead><TableHead>Plan</TableHead><TableHead>Status</TableHead>
+            <TableHead>Next payment</TableHead><TableHead>Added</TableHead>
+          </TableRow>
+        </TableHeader>
+        {!list.loading && !!list.rows.length && (
+          <TableBody>
+            {list.rows.map((r) => (
+              <TableRow key={r._id} className="cursor-pointer" onClick={() => router.push(r.link)} data-testid="my-service-row">
+                <TableCell className="font-medium"><Link href={r.link} className="text-foreground no-underline hover:text-primary" onClick={(e) => e.stopPropagation()}>{r.name}</Link></TableCell>
+                <TableCell><TypePill type={r.type} /></TableCell>
+                <TableCell>{r.isFreeForever ? "Free" : tierLabel(r.tier)}</TableCell>
+                <TableCell><StatusPill status={r.status} /></TableCell>
+                <TableCell>{fmtDate(r.nextPayment)}</TableCell>
+                <TableCell className="text-muted-foreground">{fmtDate(r.createdAt)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        )}
+      </TableShell>
+    </ListCard>
+  );
+}
+
+interface MyBillingRow { _id: string; name: string; type: string; status: string; tier: string; isFreeForever: boolean; monthlyFee: number; currency: string; paidInRange: number; paidTotal: number; pending: number; lastPaidAt: string | null; nextPayment: string | null; link: string }
+
+function MyBillingTable() {
+  const router = useRouter();
+  const list = usePagedList<MyBillingRow>("/dashboard/my/billing");
+  return (
+    <ListCard id="billing" title="Billing per service" subtitle="What each service costs a month and what you paid in the dates you pick (this month by default)."
+      action={<Link href="/dashboard/billing" className="text-xs font-medium text-primary no-underline">All payments & invoices →</Link>}>
+      <FilterBar list={list} placeholder="Search by name" dates testId="my-billing-filter" />
+      <TableShell loading={list.loading} colSpan={7}
+        empty={!list.loading && !list.rows.length ? "No services match." : null}
+        footer={<Pager page={list.page} pages={list.pages} setPage={list.setPage} />}>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Service</TableHead><TableHead>Plan</TableHead><TableHead>Monthly price</TableHead>
+            <TableHead>Paid {list.range.from ? `${fmtDate(list.range.from)} – ${fmtDate(list.range.to)}` : "in period"}</TableHead>
+            <TableHead>Awaiting confirmation</TableHead><TableHead>Next payment</TableHead><TableHead>Status</TableHead>
+          </TableRow>
+        </TableHeader>
+        {!list.loading && !!list.rows.length && (
+          <TableBody>
+            {list.rows.map((r) => (
+              <TableRow key={r._id} className="cursor-pointer" onClick={() => router.push(r.link)} data-testid="my-billing-row">
+                <TableCell className="font-medium">
+                  <Link href={r.link} className="text-foreground no-underline hover:text-primary" onClick={(e) => e.stopPropagation()}>{r.name}</Link>
+                  <div className="mt-0.5"><TypePill type={r.type} /></div>
+                </TableCell>
+                <TableCell>{r.isFreeForever ? "Free" : tierLabel(r.tier)}</TableCell>
+                <TableCell>{r.isFreeForever ? "Free" : `${money(r.monthlyFee, r.currency)} / mo`}</TableCell>
+                <TableCell>{money(r.paidInRange, r.currency)}</TableCell>
+                <TableCell>{r.pending ? money(r.pending, r.currency) : "—"}</TableCell>
+                <TableCell>{fmtDate(r.nextPayment)}</TableCell>
+                <TableCell><StatusPill status={r.status} /></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        )}
+      </TableShell>
+    </ListCard>
+  );
+}
+
+// ═══ Admin ═══════════════════════════════════════════════════════════════
+
+interface AdminSummary {
+  users: { total: number; active: number; inactive: number; trial: number };
+  services: { total: number; agents: number; automations: number; chatbots: number };
+  billing: { expectedThisMonth: { currency: string; amount: number }[]; receivedThisMonth: { currency: string; amount: number }[]; awaitingConfirmation: { currency: string; amount: number }[]; awaitingCount: number };
+  documents: { tracked: number; files: number };
+  invoices: { total: number; awaiting: number };
+}
+
+function AdminDashboard({ daypart, firstName }: { daypart: string; firstName: string }) {
+  const [s, setS] = useState<AdminSummary | null>(null);
+  useEffect(() => { api.get("/dashboard/admin/summary").then((r) => setS(r.data)).catch(() => setS(null)); }, []);
+  const loading = !s;
+  return (
+    <>
+      <div className="mb-6">
+        <h1 className="mb-1 text-xl font-bold text-foreground">{daypart}, {firstName} 👋</h1>
+        <p className="text-sm text-muted-foreground">Platform overview — customers, services, billing and invoices.</p>
+      </div>
+
+      <div className="mb-7 grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-5">
+        <StatCard testId="stat-users" label="Customers" icon={Users} color="#3b82f6" loading={loading} href="/dashboard/users"
+          value={s?.users.total ?? 0}
+          sub={s && `${s.users.active} active · ${s.users.inactive} inactive · ${s.users.trial} on trial`} />
+        <StatCard testId="stat-catalog" label="Services in the catalog" icon={LayoutGrid} color="#7c3aed" loading={loading} href="/dashboard/cms-modules"
+          value={s?.services.total ?? 0}
+          sub={s && `${plural(s.services.agents, "agent")} · ${plural(s.services.automations, "automation")} · ${plural(s.services.chatbots, "chatbot")}`} />
+        <StatCard testId="stat-billing" label="Billing this month" icon={Wallet} color="#f59e0b" loading={loading} href="#invoices"
+          value={s ? moneyList(s.billing.expectedThisMonth) : ""}
+          sub={s && <>Expected from paying customers and trials ending this month.<br />Received: {moneyList(s.billing.receivedThisMonth)}{s.billing.awaitingCount ? ` · ${plural(s.billing.awaitingCount, "payment")} to confirm` : ""}</>} />
+        <StatCard testId="stat-documents" label="Documents" icon={FileText} color="#0ea5e9" loading={loading}
+          value={s?.documents.tracked ?? 0}
+          sub={s && `tracked in Document Trackers · ${plural(s.documents.files, "file")} in customers' documents`} />
+        <StatCard testId="stat-invoices" label="Invoices" icon={Receipt} color="#16a34a" loading={loading} href="#invoices"
+          value={s?.invoices.total ?? 0}
+          sub={s && (s.invoices.awaiting ? `${plural(s.invoices.awaiting, "payment")} awaiting your confirmation` : "Nothing to confirm")} />
+      </div>
+
+      <AdminSubscriptionsTable />
+      <AdminUsersTable />
+      <AdminInvoicesTable />
+    </>
+  );
+}
+
+interface SubRow { _id: string; name: string; type: string; status: string; tier: string; monthlyFee: number; currency: string; isFreeForever: boolean; user: { name: string; email: string } | null; nextPayment: string | null; createdAt: string; link: string }
+
+function AdminSubscriptionsTable() {
+  const router = useRouter();
+  const list = usePagedList<SubRow>("/dashboard/admin/subscriptions");
+  return (
+    <ListCard id="subscriptions" title="Customer subscriptions" subtitle="Who subscribed to what, its status and monthly price. Click a row to open the service."
+      action={<Link href="/dashboard/customer-services" className="text-xs font-medium text-primary no-underline">Customer Services →</Link>}>
+      <FilterBar list={list} placeholder="Search service, customer or email" statuses={SERVICE_STATUSES} testId="admin-subs-filter" />
+      <TableShell loading={list.loading} colSpan={7}
+        empty={!list.loading && !list.rows.length ? "No subscriptions match." : null}
+        footer={<Pager page={list.page} pages={list.pages} setPage={list.setPage} />}>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Customer</TableHead><TableHead>Service</TableHead><TableHead>Plan</TableHead><TableHead>Monthly price</TableHead>
+            <TableHead>Status</TableHead><TableHead>Next payment</TableHead><TableHead>Since</TableHead>
+          </TableRow>
+        </TableHeader>
+        {!list.loading && !!list.rows.length && (
+          <TableBody>
+            {list.rows.map((r) => (
+              <TableRow key={r._id} className="cursor-pointer" onClick={() => router.push(r.link)} data-testid="admin-sub-row">
+                <TableCell>
+                  <div className="font-medium text-foreground">{r.user?.name || "—"}</div>
+                  <div className="text-xs text-muted-foreground">{r.user?.email}</div>
+                </TableCell>
+                <TableCell>
+                  <Link href={r.link} className="font-medium text-foreground no-underline hover:text-primary" onClick={(e) => e.stopPropagation()}>{r.name}</Link>
+                  <div className="mt-0.5"><TypePill type={r.type} /></div>
+                </TableCell>
+                <TableCell>{r.isFreeForever ? "Free forever" : tierLabel(r.tier)}</TableCell>
+                <TableCell>{r.isFreeForever ? "—" : `${money(r.monthlyFee, r.currency)} / mo`}</TableCell>
+                <TableCell><StatusPill status={r.status} /></TableCell>
+                <TableCell>{fmtDate(r.nextPayment)}</TableCell>
+                <TableCell className="text-muted-foreground">{fmtDate(r.createdAt)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        )}
+      </TableShell>
+    </ListCard>
+  );
+}
+
+interface UserRow { _id: string; name: string; email: string; status: string; plan: string; trialEndDate: string | null; verified: boolean; country: string; services: number; createdAt: string }
+
+function AdminUsersTable() {
+  const list = usePagedList<UserRow>("/dashboard/admin/users");
+  return (
+    <ListCard id="new-users" title="Newest customers" subtitle="Most recent sign-ups first."
+      action={<Link href="/dashboard/users" className="text-xs font-medium text-primary no-underline">Manage users →</Link>}>
+      <FilterBar list={list} placeholder="Search name or email" types={false} testId="admin-users-filter"
+        statuses={[{ value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }, { value: "trial", label: "On trial" }]} />
+      <TableShell loading={list.loading} colSpan={7}
+        empty={!list.loading && !list.rows.length ? "No customers match." : null}
+        footer={<Pager page={list.page} pages={list.pages} setPage={list.setPage} />}>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Name</TableHead><TableHead>Email</TableHead><TableHead>Email verified</TableHead><TableHead>Account</TableHead>
+            <TableHead>Plan</TableHead><TableHead>Services</TableHead><TableHead>Joined</TableHead>
+          </TableRow>
+        </TableHeader>
+        {!list.loading && !!list.rows.length && (
+          <TableBody>
+            {list.rows.map((r) => (
+              <TableRow key={r._id} data-testid="admin-user-row">
+                <TableCell className="font-medium">{r.name}{r.country ? <span className="ml-1 text-xs text-muted-foreground">· {r.country}</span> : null}</TableCell>
+                <TableCell><a href={`mailto:${r.email}`} className="text-foreground no-underline hover:text-primary">{r.email}</a></TableCell>
+                <TableCell>{r.verified ? "Yes" : <span className="text-amber-600">Not yet</span>}</TableCell>
+                <TableCell><StatusPill status={r.status} /></TableCell>
+                <TableCell className="capitalize">{r.plan.replace(/_/g, " ")}{r.plan === "trial" && r.trialEndDate ? <span className="text-xs text-muted-foreground"> · ends {fmtDate(r.trialEndDate)}</span> : null}</TableCell>
+                <TableCell>{r.services}</TableCell>
+                <TableCell className="text-muted-foreground">{fmtDate(r.createdAt)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        )}
+      </TableShell>
+    </ListCard>
+  );
+}
+
+interface InvoiceRow { _id: string; invoiceNumber: string | null; status: string; kind: string; amount: number; currency: string; date: string; serviceName: string; type: string; transactionRef: string; user: { name: string; email: string } | null; link: string | null }
+
+function AdminInvoicesTable() {
+  const list = usePagedList<InvoiceRow>("/dashboard/admin/invoices");
+  return (
+    <ListCard id="invoices" title="Invoices & payments" subtitle="Issued invoices and payments customers marked as sent, waiting for you to confirm (this month by default)."
+      action={<Link href="/dashboard/payments" className="text-xs font-medium text-primary no-underline">Payments →</Link>}>
+      <FilterBar list={list} placeholder="Search invoice no., customer, service or reference" dates testId="admin-invoices-filter"
+        statuses={[{ value: "paid", label: "Paid (invoiced)" }, { value: "pending", label: "Awaiting confirmation" }]} />
+      <TableShell loading={list.loading} colSpan={8}
+        empty={!list.loading && !list.rows.length ? "Nothing in these dates." : null}
+        footer={<Pager page={list.page} pages={list.pages} setPage={list.setPage} />}>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Invoice</TableHead><TableHead>Customer</TableHead><TableHead>Service</TableHead><TableHead>For</TableHead>
+            <TableHead>Amount</TableHead><TableHead>Status</TableHead><TableHead>Date</TableHead><TableHead />
+          </TableRow>
+        </TableHeader>
+        {!list.loading && !!list.rows.length && (
+          <TableBody>
+            {list.rows.map((r) => (
+              <TableRow key={r._id} data-testid="admin-invoice-row">
+                <TableCell className="font-medium">{r.invoiceNumber || <span className="text-muted-foreground">Ref {r.transactionRef || "—"}</span>}</TableCell>
+                <TableCell>
+                  <div className="text-foreground">{r.user?.name || "—"}</div>
+                  <div className="text-xs text-muted-foreground">{r.user?.email}</div>
+                </TableCell>
+                <TableCell>
+                  {r.link ? <Link href={r.link} className="text-foreground no-underline hover:text-primary">{r.serviceName}</Link> : r.serviceName}
+                  <div className="mt-0.5"><TypePill type={r.type} /></div>
+                </TableCell>
+                <TableCell className="capitalize">{r.kind === "upgrade" ? "Upgrade to Pro" : r.kind}</TableCell>
+                <TableCell>{money(r.amount, r.currency)}</TableCell>
+                <TableCell><StatusPill status={r.status} /></TableCell>
+                <TableCell className="text-muted-foreground">{fmtDate(r.date)}</TableCell>
+                <TableCell className="text-right">
+                  {r.invoiceNumber
+                    ? <Button size="sm" variant="ghost" onClick={() => openInvoice(r._id)} aria-label="Open invoice PDF"><Download size={14} /> PDF</Button>
+                    : r.link ? <Button size="sm" variant="outline" nativeButton={false} render={<Link href={r.link} />}><CreditCard size={14} /> Confirm</Button> : null}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        )}
+      </TableShell>
+    </ListCard>
   );
 }

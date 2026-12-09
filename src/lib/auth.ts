@@ -20,6 +20,7 @@ export const authApi = {
   login: async (data: {
     email: string;
     password: string;
+    remember?: boolean;
   }): Promise<LoginResponse> => {
     const res = await api.post("/auth/login", data);
     return res.data;

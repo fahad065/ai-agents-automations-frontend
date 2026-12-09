@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { authApi } from "@/lib/auth";
 import { useAuthStore } from "@/store/auth.store";
+import { startSession } from "@/lib/session";
 import { useTheme } from "@/hooks/use-theme";
 import { Loader2, CheckCircle2, XCircle, Mail } from "lucide-react";
 
@@ -36,6 +37,7 @@ function VerifyEmailContent() {
       const res = await authApi.verifyEmail(t);
       if (res.accessToken) {
         setAuth(res.user, res.accessToken, res.refreshToken);
+        startSession(res.accessToken, res.refreshToken, true);
       }
       setStatus("success");
       setMessage(res.message || "Email verified successfully!");

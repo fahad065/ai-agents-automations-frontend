@@ -8,6 +8,7 @@ import { Bell, Settings, Sun, Moon, LogOut, User as UserIcon, CreditCard, KeyRou
 import { useTheme } from "@/hooks/use-theme";
 import { useAuthStore } from "@/store/auth.store";
 import { api } from "@/lib/api";
+import { endSession } from "@/lib/session";
 import { navigateToAction } from "@/lib/notification-nav";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -87,9 +88,7 @@ export function SiteHeader() {
     setLoggingOut(true);
     try { await api.post("/auth/logout"); } catch {}
     clearAuth();
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("refreshToken");
-    document.cookie = "accessToken=; path=/; max-age=0";
+    endSession();
     setLoggingOut(false);
     setLogoutOpen(false);
     router.push("/");

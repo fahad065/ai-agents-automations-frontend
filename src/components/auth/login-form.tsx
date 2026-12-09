@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { authApi } from "@/lib/auth";
 import { useAuthStore } from "@/store/auth.store";
+import { startSession } from "@/lib/session";
 
 interface FormErrors {
   email?: string;
@@ -69,11 +70,9 @@ export function LoginForm() {
     setErrors({});
 
     try {
-      const res = await authApi.login({ email: email.trim(), password });
+      const res = await authApi.login({ email: email.trim(), password, remember });
       setAuth(res.user, res.accessToken, res.refreshToken);
-      localStorage.setItem("accessToken", res.accessToken);
-      localStorage.setItem("refreshToken", res.refreshToken);
-      document.cookie = `accessToken=${res.accessToken}; path=/; max-age=900; SameSite=Lax`;
+      startSession(res.accessToken, res.refreshToken, remember);
       router.push(redirect || "/dashboard");
     } catch (err: any) {
       const msg = err?.response?.data?.message || "Invalid email or password";
@@ -85,9 +84,7 @@ export function LoginForm() {
   const handleGoogleLogin = () => {
     setGoogleLoading(true);
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api/v1";
-    const url = redirect
-      ? `${apiUrl}/auth/google?redirect=${encodeURIComponent(redirect)}`
-      : `${apiUrl}/auth/google`;
+    const url = `${apiUrl}/auth/google?remember=${remember ? 1 : 0}${redirect ? `&redirect=${encodeURIComponent(redirect)}` : ""}`;
     window.location.href = url;
   };
 

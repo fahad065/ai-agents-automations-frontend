@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuthStore } from "@/store/auth.store";
 import { api } from "@/lib/api";
+import { startSession } from "@/lib/session";
 import { Loader2 } from "lucide-react";
 import { useTheme } from "@/hooks/use-theme";
 import { Suspense } from "react";
@@ -26,11 +27,7 @@ function CallbackContent() {
 
     const finalise = async () => {
         try {
-            localStorage.setItem("accessToken", token);
-            localStorage.setItem("refreshToken", refresh);
-        
-            // Set cookie for middleware
-            document.cookie = `accessToken=${token}; path=/; max-age=900; SameSite=Lax`;
+            startSession(token, refresh, params.get("remember") !== "0");
         
             const res = await api.get("/auth/me", {
             headers: { Authorization: `Bearer ${token}` },

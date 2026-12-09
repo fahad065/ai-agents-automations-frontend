@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { authApi } from "@/lib/auth";
 import { useAuthStore } from "@/store/auth.store";
+import { startSession } from "@/lib/session";
 
 interface FormErrors {
   firstName?: string;
@@ -83,9 +84,7 @@ export function SignupForm() {
       const name = `${firstName.trim()} ${lastName.trim()}`.trim();
       const res = await authApi.register({ name, email: email.trim(), password });
       setAuth(res.user, res.accessToken, res.refreshToken);
-      localStorage.setItem("accessToken", res.accessToken);
-      localStorage.setItem("refreshToken", res.refreshToken);
-      document.cookie = `accessToken=${res.accessToken}; path=/; max-age=900; SameSite=Lax`;
+      startSession(res.accessToken, res.refreshToken, true);
       // Tokens are valid immediately — verification doesn't need to gate
       // access. Go straight to wherever they were headed (or the
       // dashboard) instead of an intermediate "check your inbox" page;

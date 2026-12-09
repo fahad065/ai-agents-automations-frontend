@@ -1,4 +1,5 @@
 import axios from "axios";
+import { endSession, renewSession } from "./session";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api/v1";
 
@@ -59,18 +60,15 @@ api.interceptors.response.use(
         });
 
         const newToken = res.data.accessToken;
-        localStorage.setItem("accessToken", newToken);
-        if (res.data.refreshToken) {
-          localStorage.setItem("refreshToken", res.data.refreshToken);
-        }
-        document.cookie = `accessToken=${newToken}; path=/; max-age=7200`;
+        renewSession(newToken, res.data.refreshToken);
 
         // Retry original request with new token
         error.config.headers.Authorization = `Bearer ${newToken}`;
         return api(error.config);
       } catch {
-        localStorage.clear();
-        window.location.href = "/auth/login";
+        endSession();
+        const here = window.location.pathname + window.location.search;
+        window.location.href = here.startsWith("/dashboard") ? `/auth/login?redirect=${encodeURIComponent(here)}` : "/auth/login";
       }
     }
     return Promise.reject(error);

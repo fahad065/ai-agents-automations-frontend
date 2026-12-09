@@ -6,8 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import {
   Package, Plus, Play, Pause, Trash2,
-  Loader2, Search,
-  ChevronRight, Check, Settings2,
+  Loader2, Search, Check, Settings2,
   MessageCircle, ArrowRight,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -70,13 +69,12 @@ const STATUS_CONFIG: Record<string, string> = {
   cancelled: "bg-secondary text-muted-foreground",
 };
 
-// ── Add Chatbot Modal ────────────────────────────────────────
-// Chatbots don't go through /userservices/subscribe (SubscribeModal below) —
-// that endpoint creates a UserModule record, the wrong data model for a
-// chatbot. This does what the marketing page's pricing section does:
-// POST /chatbots with moduleSlug + the chosen tier, so the backend prices
-// the 30-day trial off that tier, then straight into the bot's settings.
-export function AddChatbotModal({ module, onClose, onSuccess }: {
+// ── Start free trial (every service type) ────────────────────
+// One dialog for chatbots, agents and automations (owner decision
+// 2026-12-09): a name and Basic/Pro, nothing else — setup happens on the
+// service's own page in My Services. Chatbots: POST /chatbots (moduleSlug +
+// tier). Agents/automations: POST /userservices/subscribe (serviceId + tier).
+export function StartTrialModal({ module, onClose, onSuccess }: {
   module: AvailableModule; onClose: () => void; onSuccess: () => void;
 }) {
   const router = useRouter();
@@ -88,24 +86,35 @@ export function AddChatbotModal({ module, onClose, onSuccess }: {
     : [{ key: "basic" as const, monthly: module.pricing?.monthly || 0, annual: module.pricing?.annual || 0, features: module.pricing?.features || [] }];
   const [tier, setTier] = useState<"basic" | "pro">("basic");
 
+  const isBot = module.type === "chatbot";
+  const noun = isBot ? "chatbot" : module.type === "agent" ? "agent" : "automation";
+
   const handleAdd = async () => {
-    if (!name.trim()) { setError("Enter a name for your chatbot"); return; }
+    if (!name.trim()) { setError(`Enter a name for your ${noun}`); return; }
     setSaving(true); setError("");
     try {
-      const res = await api.post("/chatbots", {
-        name: name.trim(),
-        description: module.description || module.tagline,
-        template: SERVICE_SLUG_TO_TEMPLATE[module.slug] || "custom",
-        language: "both",
-        moduleSlug: module.slug,
-        tier,
-      });
-      const created = res.data?.data || res.data;
-      toast.success("Chatbot created — 30-day free trial started!");
-      onSuccess(); onClose();
-      router.push(`/dashboard/chatbots/${created._id}`);
+      if (isBot) {
+        const res = await api.post("/chatbots", {
+          name: name.trim(),
+          description: module.description || module.tagline,
+          template: SERVICE_SLUG_TO_TEMPLATE[module.slug] || "custom",
+          language: "both",
+          moduleSlug: module.slug,
+          tier,
+        });
+        const created = res.data?.data || res.data;
+        toast.success("Chatbot created — 30-day free trial started!");
+        onSuccess(); onClose();
+        router.push(`/dashboard/chatbots/${created._id}`);
+      } else {
+        const res = await api.post("/userservices/subscribe", { serviceId: module._id, name: name.trim(), tier });
+        const created = res.data?.data || res.data;
+        toast.success("Added — 30-day free trial started!");
+        onSuccess(); onClose();
+        router.push(created?._id ? `/dashboard/modules/${created._id}` : "/dashboard/modules");
+      }
     } catch (err: any) {
-      setError(err?.response?.data?.message || "Failed to create chatbot");
+      setError(err?.response?.data?.message || "Couldn't start the free trial");
     }
     setSaving(false);
   };
@@ -128,8 +137,8 @@ export function AddChatbotModal({ module, onClose, onSuccess }: {
         <div className="-mx-1 overflow-y-auto px-1">
           {module.tagline && <p className="mb-4 text-[13px] leading-relaxed text-muted-foreground">{module.tagline}</p>}
 
-          <Label className="mb-1.5 block text-xs font-medium text-muted-foreground">Chatbot name</Label>
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Enter chatbot name" className="mb-4" />
+          <Label className="mb-1.5 block text-xs font-medium text-muted-foreground">{isBot ? "Chatbot name" : "Name"}</Label>
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={`Name your ${noun}`} className="mb-4" data-testid="trial-name" />
 
           <Label className="mb-1.5 block text-xs font-medium text-muted-foreground">Choose a plan</Label>
           <div className={cn("mb-3 grid gap-2.5", tiers.length > 1 ? "sm:grid-cols-2" : "")} role="radiogroup" aria-label="Plan">
@@ -169,8 +178,9 @@ export function AddChatbotModal({ module, onClose, onSuccess }: {
           </div>
 
           <p className="text-xs leading-relaxed text-muted-foreground">
-            You won&apos;t be charged during the trial. Next you&apos;ll add your business details and AI key, then go live when you&apos;re ready.
-            You can upgrade from Basic to Pro later from the Billing tab.
+            You won&apos;t be charged during the trial. Next you&apos;ll set it up on its page in My Services
+            {isBot ? " — add your business details and AI key, then go live when you're ready" : " — your settings, AI key and everything else are there"}.
+            You can change plan later from the Billing tab.
           </p>
 
           {error && (
@@ -182,221 +192,9 @@ export function AddChatbotModal({ module, onClose, onSuccess }: {
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose} className="flex-1">Cancel</Button>
-          <Button onClick={handleAdd} disabled={saving} className="flex-2 gap-2">
+          <Button onClick={handleAdd} disabled={saving} className="flex-2 gap-2" data-testid="trial-start">
             {saving ? <Loader2 size={14} className="animate-spin" /> : <>Start free trial <ArrowRight size={13} /></>}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ── Subscribe Modal ───────────────────────────────────────────
-export function SubscribeModal({ module, onClose, onSuccess }: {
-  module: AvailableModule; onClose: () => void; onSuccess: () => void;
-}) {
-  const isNichePipeline = module.pipelineCategory === "niche_pipeline";
-  const [step, setStep] = useState<"overview" | "setup">("overview");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [form, setForm] = useState({
-    name: module.name, niche: "",
-    scheduleFrequency: "daily", scheduleTime: "22:30",
-  });
-
-  const handleSubscribe = async () => {
-    setSaving(true); setError("");
-    try {
-      await api.post("/userservices/subscribe", {
-        moduleId: module._id, moduleName: module.name,
-        moduleType: module.type, pipelineType: module.pipelineType,
-        name: form.name, niche: form.niche,
-        scheduleFrequency: form.scheduleFrequency, scheduleTime: form.scheduleTime,
-        nicheSlug: module.nicheSlug, pipelineCategory: module.pipelineCategory,
-      });
-      toast.success(isNichePipeline ? "Pipeline activated — 30-day trial started!" : "Service added — 30-day trial started!");
-      onSuccess(); onClose();
-    } catch (err: any) {
-      setError(err?.response?.data?.message || "Failed to subscribe");
-    }
-    setSaving(false);
-  };
-
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-lg">
-        <DialogHeader>
-          <div className="flex items-center gap-3">
-            <div className="flex size-11 shrink-0 items-center justify-center rounded-[10px] border text-xl" style={{ background: `${module.color}15`, borderColor: `${module.color}25` }}>
-              {module.icon}
-            </div>
-            <div>
-              <div className="mb-0.5 flex items-center gap-1.5">
-                <DialogTitle>{module.name}</DialogTitle>
-                {isNichePipeline && (
-                  <span className="rounded px-1.5 py-0.5 text-[9px] font-bold" style={{ background: `${module.color}20`, color: module.color, border: `1px solid ${module.color}30` }}>PIPELINE</span>
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground">30-day free trial · No credit card</p>
-            </div>
-          </div>
-          <div className="mt-3 flex gap-0.5 rounded-lg bg-background p-0.75">
-            {(["overview", "setup"] as const).map((s) => (
-              <button
-                key={s}
-                onClick={() => setStep(s)}
-                className={cn(
-                  "flex-1 rounded-md border-0 py-1.5 text-xs transition-colors",
-                  step === s ? "bg-card font-semibold text-foreground shadow-sm" : "font-normal text-muted-foreground"
-                )}
-              >
-                {s === "overview" ? "Overview" : "Setup"}
-              </button>
-            ))}
-          </div>
-        </DialogHeader>
-
-        <div className="flex-1 overflow-auto">
-          {/* ── OVERVIEW ── */}
-          {step === "overview" && (
-            <div>
-              {module.tagline && (
-                <p className="mb-5 text-sm leading-relaxed text-muted-foreground">{module.tagline}</p>
-              )}
-
-              {/* Niche pipeline: show components */}
-              {isNichePipeline && module.components && module.components.length > 0 ? (
-                <div className="mb-5">
-                  <p className="mb-2.5 text-[13px] font-semibold text-foreground">
-                    What&apos;s included ({module.components.length} agents):
-                  </p>
-                  {module.components
-                    .slice()
-                    .sort((a, b) => a.sortOrder - b.sortOrder)
-                    .map((c, i) => (
-                      <div key={c.key} className="mb-1.5 flex items-start gap-2.5 rounded-lg border bg-background px-3 py-2.5">
-                        <div className="mt-0.25 shrink-0 text-lg">{c.icon}</div>
-                        <div className="flex-1">
-                          <div className="mb-0.5 flex items-center gap-1.5">
-                            <p className="text-[13px] font-semibold text-foreground">{c.name}</p>
-                            {c.isRequired && (
-                              <span className="rounded bg-primary/10 px-1.25 py-0.25 text-[9px] font-semibold text-[#a78bfa]">CORE</span>
-                            )}
-                          </div>
-                          <p className="text-[11px] leading-relaxed text-muted-foreground">{c.description}</p>
-                        </div>
-                        <span className="mt-0.5 shrink-0 text-[11px] text-muted-foreground">#{i + 1}</span>
-                      </div>
-                    ))}
-                </div>
-              ) : (
-                module.capabilities?.length > 0 && (
-                  <div className="mb-5">
-                    <p className="mb-2.5 text-[13px] font-semibold text-foreground">What this service does:</p>
-                    {module.capabilities.map((cap, i) => (
-                      <div key={i} className="mb-2 flex items-start gap-2">
-                        <Check size={13} className="mt-0.5 shrink-0" color={module.color} />
-                        <span className="text-[13px] text-muted-foreground">{cap}</span>
-                      </div>
-                    ))}
-                  </div>
-                )
-              )}
-
-              <div className="rounded-[9px] border bg-background p-3.5">
-                <div className="mb-1.5 flex items-center justify-between">
-                  <p className="text-[13px] font-semibold text-foreground">Pricing</p>
-                  <p className="text-lg font-bold text-[#22c55e]">
-                    {module.pricing?.monthly ? `$${module.pricing.monthly}/mo` : "Free"}
-                  </p>
-                </div>
-                <p className="mt-1.5 text-xs font-medium text-[#22c55e]">✓ 30-day free trial included</p>
-              </div>
-            </div>
-          )}
-
-          {/* ── SETUP ── */}
-          {step === "setup" && (
-            <div className="flex flex-col gap-3.5">
-              {/* For niche pipelines: show component summary instead of niche field */}
-              {isNichePipeline ? (
-                <div className="rounded-lg border p-3.5" style={{ background: `${module.color}08`, borderColor: `${module.color}20` }}>
-                  <p className="mb-2 text-xs font-semibold" style={{ color: module.color }}>
-                    {module.components?.length || 0} agents will be activated:
-                  </p>
-                  {module.components?.map(c => (
-                    <div key={c.key} className="mb-1 flex items-center gap-1.5">
-                      <span className="text-xs">{c.icon}</span>
-                      <span className="text-xs text-muted-foreground">{c.name}</span>
-                      {c.isRequired && <span className="ml-auto text-[10px] text-[#a78bfa]">core</span>}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <>
-                  <div>
-                    <Label className="mb-1.5 text-xs font-medium text-muted-foreground">Service Name</Label>
-                    <Input value={form.name} onChange={(e) => setForm(f => ({ ...f, name: e.target.value }))} placeholder="e.g. My Lead Follow-up" />
-                  </div>
-                </>
-              )}
-
-              {/* Schedule — only for standalone agents */}
-              {!isNichePipeline && (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label className="mb-1.5 text-xs font-medium text-muted-foreground">Schedule</Label>
-                    <Combobox
-                      value={form.scheduleFrequency}
-                      onChange={(v) => setForm(f => ({ ...f, scheduleFrequency: v }))}
-                      options={[
-                        { value: "manual", label: "Manual only" },
-                        { value: "daily", label: "Daily" },
-                        { value: "weekly", label: "Weekly" },
-                      ]}
-                    />
-                  </div>
-                  <div>
-                    <Label className="mb-1.5 text-xs font-medium text-muted-foreground">Run Time (24hr)</Label>
-                    <Input type="time" value={form.scheduleTime} onChange={(e) => setForm(f => ({ ...f, scheduleTime: e.target.value }))} />
-                  </div>
-                </div>
-              )}
-
-              <div className="rounded-lg border-2 border-[#22c55e] bg-[#22c55e]/5 px-3.5 py-2.5">
-                <p className="mb-0.5 text-xs font-semibold text-[#22c55e]">Own API Keys ✓</p>
-                <p className="text-[11px] text-muted-foreground">{module.requiredApiKeys?.length ? `Uses your own ${module.requiredApiKeys.join(", ")} key${module.requiredApiKeys.length > 1 ? "s" : ""} from API Keys.` : "No API key needed."}</p>
-              </div>
-
-              {error && (
-                <p className="rounded-md bg-destructive/8 px-3 py-2 text-xs text-destructive">{error}</p>
-              )}
-            </div>
-          )}
-        </div>
-
-        <DialogFooter>
-          {step === "overview" ? (
-            <>
-              <Button variant="outline" onClick={onClose} className="flex-1">Cancel</Button>
-              <Button
-                onClick={() => setStep("setup")}
-                className="flex-2 gap-2"
-                style={{ background: `linear-gradient(135deg, ${module.color}, ${module.color}cc)` }}
-              >
-                {isNichePipeline ? "Activate Pipeline" : "Set Up Service"} <ChevronRight size={14} />
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button variant="outline" onClick={() => setStep("overview")} className="flex-1">Back</Button>
-              <Button onClick={handleSubscribe} disabled={saving} className="flex-2 gap-2">
-                {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-                {saving ? "Activating..." : isNichePipeline ? "Activate Pipeline" : "Start Free Trial"}
-              </Button>
-            </>
-          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -541,7 +339,7 @@ export function MyModulesPage() {
       </div>
 
       {/* Filters */}
-      <div className="mb-5 flex flex-wrap items-center gap-2.5 rounded-[10px] border bg-card px-4 py-3">
+      <div className="mb-5 flex flex-wrap items-center gap-2.5">
         <div className="relative min-w-[200px] flex-1">
           <Search size={13} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground" />
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search services..." className="h-8 w-full pl-7.5 text-[13px]" />

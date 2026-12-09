@@ -2,29 +2,26 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Bot, Check, Loader2, MessageCircle, Search, Store, Workflow, Zap } from "lucide-react";
+import { Bot, Check, ChevronLeft, ChevronRight, Loader2, MessageCircle, Search, Store, Zap } from "lucide-react";
 import { api } from "@/lib/api";
 import { toServiceViews } from "@/lib/service-view";
 import { SERVICE_SLUG_TO_TEMPLATE } from "@/lib/chatbot-templates";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Combobox } from "@/components/ui/combobox";
 import { cn } from "@/lib/utils";
-import { AddChatbotModal, SubscribeModal, type AvailableModule } from "./modules-page";
+import { StartTrialModal, type AvailableModule } from "./modules-page";
 
 // Browse Services: every service in the catalog, subscribable from inside
-// the dashboard. Chatbots → pick Basic/Pro → 30-day trial → bot settings.
-// Agents/automations → the existing setup form → 30-day trial.
+// the dashboard. Every type: name + Basic/Pro → 30-day trial → the
+// service's own page (setup happens there). Search, type and availability
+// filters; 12 cards a page.
 // ?open=<slug> opens that service straight away (marketing "Get started"
 // links land here after signup).
 
 type Kind = "all" | "chatbot" | "agent" | "automation";
-
-const KIND_TABS: { key: Kind; label: string; icon: typeof Bot }[] = [
-  { key: "all", label: "All", icon: Store },
-  { key: "chatbot", label: "Chatbots", icon: MessageCircle },
-  { key: "agent", label: "AI Agents", icon: Bot },
-  { key: "automation", label: "Automations", icon: Workflow },
-];
+type Avail = "all" | "available" | "coming_soon";
+const PAGE_SIZE = 12;
 
 const TYPE_LABEL: Record<string, string> = { chatbot: "Chatbot", agent: "AI Agent", automation: "Automation" };
 
@@ -41,6 +38,8 @@ export function ServicesMarketplacePage() {
   const [loading, setLoading] = useState(true);
   const [kind, setKind] = useState<Kind>("all");
   const [search, setSearch] = useState("");
+  const [avail, setAvail] = useState<Avail>("all");
+  const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<AvailableModule | null>(null);
   // What the user already has, to label cards "You have this".
   const [ownedTemplates, setOwnedTemplates] = useState<Record<string, number>>({});
@@ -84,10 +83,15 @@ export function ServicesMarketplacePage() {
     const q = search.trim().toLowerCase();
     return services
       .filter((s) => kind === "all" || s.type === kind)
+      .filter((s) => avail === "all" || (avail === "coming_soon" ? s.status === "coming_soon" : s.status !== "coming_soon"))
       .filter((s) => !q || s.name.toLowerCase().includes(q) || (s.tagline || "").toLowerCase().includes(q))
       // Available first, coming soon last.
       .sort((a, b) => Number(a.status === "coming_soon") - Number(b.status === "coming_soon"));
-  }, [services, kind, search]);
+  }, [services, kind, search, avail]);
+  const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  const current = Math.min(page, pages);
+  const pageItems = visible.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+  useEffect(() => { setPage(1); }, [kind, search, avail]);
 
   const owned = (s: AvailableModule) =>
     s.type === "chatbot" ? (ownedTemplates[SERVICE_SLUG_TO_TEMPLATE[s.slug]] || 0) : ownedModuleIds.has(s._id) ? 1 : 0;
@@ -102,27 +106,33 @@ export function ServicesMarketplacePage() {
         <Button variant="outline" onClick={() => router.push("/dashboard/modules")}>My Services</Button>
       </div>
 
-      <div className="mb-5 flex flex-wrap items-center gap-2.5 rounded-[10px] border bg-card px-3 py-2.5">
-        <div className="flex flex-wrap gap-1" role="tablist" aria-label="Service type">
-          {KIND_TABS.map((t) => (
-            <button
-              key={t.key}
-              role="tab"
-              aria-selected={kind === t.key}
-              onClick={() => setKind(t.key)}
-              className={cn(
-                "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium",
-                kind === t.key ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <t.icon size={13} /> {t.label}
-            </button>
-          ))}
-        </div>
-        <div className="relative ml-auto min-w-[200px] flex-1 sm:max-w-[280px]">
+      <div className="mb-5 flex flex-wrap items-center gap-2.5" data-testid="browse-filters">
+        <div className="relative min-w-[200px] flex-1">
           <Search size={13} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search services..." className="h-8 w-full pl-7.5 text-[13px]" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search services..." className="h-8 w-full pl-7.5 text-[13px]" data-testid="browse-search" />
         </div>
+        <Combobox
+          value={kind}
+          onChange={(v) => setKind((v || "all") as Kind)}
+          options={[
+            { value: "all", label: "All types" },
+            { value: "chatbot", label: "Chatbots" },
+            { value: "agent", label: "AI Agents" },
+            { value: "automation", label: "Automations" },
+          ]}
+          className="w-auto min-w-[170px]"
+        />
+        <Combobox
+          value={avail}
+          onChange={(v) => setAvail((v || "all") as Avail)}
+          options={[
+            { value: "all", label: "All Status" },
+            { value: "available", label: "Available now" },
+            { value: "coming_soon", label: "Coming soon" },
+          ]}
+          className="w-auto min-w-[150px]"
+        />
+        <span className="ml-auto text-xs text-muted-foreground">{visible.length} service{visible.length !== 1 ? "s" : ""}</span>
       </div>
 
       {loading ? (
@@ -134,7 +144,7 @@ export function ServicesMarketplacePage() {
         </div>
       ) : (
         <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))" }}>
-          {visible.map((s) => {
+          {pageItems.map((s) => {
             const comingSoon = s.status === "coming_soon";
             const have = owned(s);
             const price = startingPrice(s);
@@ -184,15 +194,25 @@ export function ServicesMarketplacePage() {
         </div>
       )}
 
-      {selected && selected.type === "chatbot" && (
-        <AddChatbotModal module={selected} onClose={() => setSelected(null)} onSuccess={loadOwned} />
+      {!loading && pages > 1 && (
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-1.5" data-testid="browse-pager">
+          <Button variant="outline" size="sm" disabled={current <= 1} onClick={() => { setPage(current - 1); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+            <ChevronLeft size={14} /> Previous
+          </Button>
+          {Array.from({ length: pages }, (_, i) => i + 1).map((n) => (
+            <Button key={n} size="sm" variant={n === current ? "default" : "outline"} className="min-w-8"
+              onClick={() => { setPage(n); window.scrollTo({ top: 0, behavior: "smooth" }); }} aria-current={n === current ? "page" : undefined}>
+              {n}
+            </Button>
+          ))}
+          <Button variant="outline" size="sm" disabled={current >= pages} onClick={() => { setPage(current + 1); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+            Next <ChevronRight size={14} />
+          </Button>
+        </div>
       )}
-      {selected && selected.type !== "chatbot" && (
-        <SubscribeModal
-          module={selected}
-          onClose={() => setSelected(null)}
-          onSuccess={() => { setSelected(null); router.push("/dashboard/modules"); }}
-        />
+
+      {selected && (
+        <StartTrialModal module={selected} onClose={() => setSelected(null)} onSuccess={loadOwned} />
       )}
     </div>
   );

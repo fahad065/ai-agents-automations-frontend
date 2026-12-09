@@ -3,12 +3,18 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useThemeStore } from "@/store/theme.store";
+import { endSessionIfBrowserWasClosed } from "@/lib/session";
 
 function ThemeApplier() {
   const { theme } = useThemeStore();
   useEffect(() => {
     document.body.className = theme;
   }, [theme]);
+  return null;
+}
+
+function SessionCheck() {
+  useEffect(() => { endSessionIfBrowserWasClosed(); }, []);
   return null;
 }
 
@@ -20,6 +26,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeApplier />
+      <SessionCheck />
       {children}
     </QueryClientProvider>
   );
