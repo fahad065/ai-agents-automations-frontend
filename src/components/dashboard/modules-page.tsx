@@ -209,7 +209,7 @@ const trialDaysLeft = (iso?: string) =>
   iso ? Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000)) : null;
 
 // ── Service card (design D, owner choice 2026-12-09) ─────────────────────
-// Logo + title, status and plan chips top right, type chip under the title,
+// Logo + title, status chip top right, type and plan chips under the title,
 // a short description, one coloured line saying what needs doing (trial,
 // next payment, payment due, draft, paused), then three stats and the
 // buttons at the bottom so every card lines up.
@@ -257,12 +257,12 @@ function ServiceCard({ c }: { c: CardModel }) {
         <div className="flex size-11 shrink-0 items-center justify-center rounded-[11px] border text-[22px]" style={{ background: `${c.color}15`, borderColor: `${c.color}30` }}>{c.icon}</div>
         <div className="min-w-0 flex-1">
           <p className="line-clamp-2 text-[15px] leading-snug font-semibold text-foreground" title={c.title}>{c.title}</p>
-          <span className="mt-1.5 inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: `${tc.color}18`, color: tc.color }} data-testid="card-type">{tc.label}</span>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            <span className="rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap" style={{ background: `${tc.color}18`, color: tc.color }} data-testid="card-type">{tc.label}</span>
+            <span className={cn("rounded-full border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap", c.tier === "Basic" ? "text-foreground" : "border-primary/40 text-primary")} data-testid="card-tier">{c.tier}</span>
+          </div>
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-1.5">
-          <span className="rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap" style={{ background: `${st}18`, color: st }} data-testid="card-status">{c.status.label}</span>
-          <span className={cn("rounded-full border px-2 py-0.5 text-[11px] font-semibold", c.tier === "Basic" ? "text-foreground" : "border-primary/40 text-primary")} data-testid="card-tier">{c.tier}</span>
-        </div>
+        <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap" style={{ background: `${st}18`, color: st }} data-testid="card-status">{c.status.label}</span>
       </div>
       {c.desc && <p className="line-clamp-2 text-[13px] leading-relaxed text-muted-foreground">{c.desc}</p>}
       <div className="flex flex-col gap-1.5 rounded-lg px-3 py-2.5 text-[12.5px] font-semibold" style={{ background: `${tone}14`, color: tone }} data-testid="card-line">
