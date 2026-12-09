@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/auth.store";
 import { api } from "@/lib/api";
 import {
-  CalendarClock, CreditCard, FileText, Key, LayoutGrid, Package, Receipt, Users, Wallet,
+  CalendarClock, CreditCard, Loader2, FileText, Key, LayoutGrid, Package, Receipt, Users, Wallet,
 } from "lucide-react";
 import { TrialBanner } from "./trial-banner";
 import {
@@ -36,6 +36,11 @@ export function DashboardOverview() {
   const hour = new Date().getHours();
   const daypart = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const firstName = user?.name?.split(" ")[0] || "there";
+  // The signed-in user lives in the browser (localStorage), so the server
+  // render can't know who it is: render after mount to avoid a mismatch.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
+  if (!mounted) return <div className="p-15 text-center"><Loader2 size={24} className="mx-auto animate-spin text-primary" /></div>;
 
   return (
     <div>
@@ -65,7 +70,7 @@ function CustomerDashboard({ daypart, firstName }: { daypart: string; firstName:
   return (
     <>
       {noServices && <GettingStarted daypart={daypart} firstName={firstName} />}
-      {!noServices && (
+      {s && !noServices && (
         <div className="mb-6">
           <h1 className="mb-1 text-xl font-bold text-foreground">{daypart}, {firstName}. Welcome back!</h1>
           <p className="text-sm text-muted-foreground">Here&apos;s your account at a glance.</p>
@@ -236,9 +241,12 @@ function AdminDashboard({ daypart, firstName }: { daypart: string; firstName: st
   const loading = !s;
   return (
     <>
-      <div className="mb-6">
-        <h1 className="mb-1 text-xl font-bold text-foreground">{daypart}, {firstName} 👋</h1>
-        <p className="text-sm text-muted-foreground">Platform overview — customers, services, billing and invoices.</p>
+      {/* After load only: the name and time of day come from the browser, not the server render. */}
+      <div className="mb-6 min-h-[52px]">
+        {s && <>
+          <h1 className="mb-1 text-xl font-bold text-foreground">{daypart}, {firstName} 👋</h1>
+          <p className="text-sm text-muted-foreground">Platform overview — customers, services, billing and invoices.</p>
+        </>}
       </div>
 
       <div className="mb-7 grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-5">
