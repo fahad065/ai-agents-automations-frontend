@@ -11,12 +11,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { unzipSync } from "fflate";
 import {
-  AlertTriangle, Archive, Bell, CheckCircle2, Download, Eye, FileSpreadsheet, FileText, FolderUp, Loader2, MoreHorizontal,
-  Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Sparkles, Trash2, Upload,
+  AlertTriangle, Archive, Bell, CheckCircle2, ChevronDown, Download, Eye, FileSpreadsheet, FileText, FolderUp, Laptop, Loader2, Lock,
+  MoreHorizontal, Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Sparkles, Trash2, Upload,
 } from "lucide-react";
+import { SiGoogledrive } from "react-icons/si";
 import { api } from "@/lib/api";
 import { fileContentType } from "@/components/ui/upload-button";
 import { webPhoto } from "@/lib/web-photo";
+import { downloadDriveFile, googleDriveConfigured, pickFromGoogleDrive, preloadGoogleDrive } from "@/lib/google-drive-picker";
 import { readSheet, toIsoDate, type DateFormat, type Sheet } from "@/lib/sheet-parse";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -287,15 +289,42 @@ export function DocumentsTab({ serviceId, canEdit, summary, reloadSummary }: {
 
   const refresh = () => { load(); reloadSummary(); };
 
-  // Upload many files, 3 at a time. Stops early when a plan limit is reached.
+  // Files from this computer (ZIPs unpacked here).
   const uploadMany = async (picked: File[]) => {
-    let files: File[] = [];
+    const files: File[] = [];
     for (const f of picked) {
       if (/\.zip$/i.test(f.name)) {
         try { files.push(...filesFromZip(await f.arrayBuffer())); } catch { toast.error(`${f.name} couldn't be opened`); }
       } else if (FILE_EXT.test(f.name) || f.type === "application/pdf" || f.type.startsWith("image/")) files.push(f);
     }
     if (!files.length) { toast.error("No PDF or photo files found"); return; }
+    await runUploads(files.map((f) => ({ name: f.name, get: async () => f })));
+  };
+
+  // Google Drive (Pro): Google's own window; each picked file is downloaded here, then uploaded like any other.
+  const pro = isPro(tier);
+  const driveOn = googleDriveConfigured && pro && canEdit;
+  useEffect(() => { if (driveOn) preloadGoogleDrive(); }, [driveOn]);
+  const fromGoogleDrive = async () => {
+    if (!pro) { toast.info("Picking files from Google Drive is on the Pro plan — upgrade on the Billing tab."); return; }
+    try {
+      const { picks, accessToken } = await pickFromGoogleDrive();
+      if (!picks.length) return;
+      const errors: string[] = [];
+      const ok = picks.filter((p) => {
+        if (p.sizeBytes > FILE_MAX) { errors.push(`${p.name}: over 25 MB`); return false; }
+        return true;
+      });
+      if (errors.length) toast.error(errors.slice(0, 3).join("\n") + (errors.length > 3 ? `\n…and ${errors.length - 3} more` : ""));
+      if (ok.length) await runUploads(ok.map((p) => ({ name: p.name, get: () => downloadDriveFile(p, accessToken) })));
+    } catch (e) {
+      toast.error(errMsg(e, "Google Drive didn't open — please try again."));
+    }
+  };
+
+  // Upload many files, 3 at a time. Stops early when a plan limit is reached.
+  const runUploads = async (sources: { name: string; get: () => Promise<File> }[]) => {
+    let files = sources;
     if (summary) {
       const room = Math.min(summary.limits.documents - summary.usage.documents, summary.limits.importsPerMonth - summary.usage.importsThisMonth);
       if (room <= 0) { toast.error("You've reached your plan's limit — archive documents or upgrade on the Billing tab."); return; }
@@ -311,9 +340,10 @@ export function DocumentsTab({ serviceId, canEdit, summary, reloadSummary }: {
     let next = 0;
     const worker = async () => {
       while (!stop && next < files.length) {
-        const raw = files[next++];
+        const src = files[next++];
+        const raw = { name: src.name };
         try {
-          const file = await prepareFile(raw);
+          const file = await prepareFile(await src.get());
           if (!file) throw new Error(`${raw.name}: not a PDF/photo this browser can open, or over 25 MB`);
           await uploadOne(serviceId, file);
         } catch (e) {
@@ -388,10 +418,33 @@ export function DocumentsTab({ serviceId, canEdit, summary, reloadSummary }: {
           {canEdit && (
             <>
               <Button size="sm" variant="outline" onClick={() => setEdit("new")} disabled={!!queue} className="gap-1.5" data-testid="tracker-add-manual"><Plus size={13} /> Add by hand</Button>
-              <Button size="sm" variant="outline" onClick={() => folderInput.current?.click()} disabled={!!queue} className="gap-1.5"><FolderUp size={13} /> Folder</Button>
-              <Button size="sm" onClick={() => filesInput.current?.click()} disabled={!!queue} className="gap-1.5" data-testid="tracker-upload">
-                {queue ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />} {queue ? `Uploading ${queue.done}/${queue.total}` : "Upload files"}
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<Button size="sm" disabled={!!queue} className="gap-1.5" data-testid="tracker-upload" />}>
+                  {queue ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />} {queue ? `Uploading ${queue.done}/${queue.total}` : "Upload"}
+                  {!queue && <ChevronDown size={13} />}
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-72 max-w-[calc(100vw-2rem)]">
+                  <DropdownMenuItem onClick={() => filesInput.current?.click()} data-testid="tracker-upload-computer">
+                    <Laptop size={14} /> Files or a ZIP from this computer
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => folderInput.current?.click()}>
+                    <FolderUp size={14} /> A folder from this computer
+                  </DropdownMenuItem>
+                  {googleDriveConfigured && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onClick={fromGoogleDrive} data-testid="tracker-upload-gdrive">
+                        <SiGoogledrive size={14} style={{ color: "#1FA463" }} /> Google Drive
+                        {!pro && <span className="ml-auto inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-primary"><Lock size={9} /> Pro</span>}
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                  <DropdownMenuItem disabled>
+                    <FolderUp size={14} /> OneDrive / SharePoint
+                    <span className="ml-auto rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-muted-foreground">Soon</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </>
           )}
         </div>
@@ -910,9 +963,11 @@ export function ImportTab({ serviceId, canEdit, summary, onImported }: {
         </>
       )}
 
-      <div className="mt-5 rounded-lg border border-dashed px-4 py-3 text-xs text-muted-foreground">
-        Coming soon: forward documents by email, and pick files straight from Google Drive, OneDrive or SharePoint (Pro).
-      </div>
+      {googleDriveConfigured && (
+        <div className="mt-5 rounded-lg border border-dashed px-4 py-3 text-xs text-muted-foreground">
+          Documents in Google Drive? On Pro, use Upload → Google Drive on the Documents tab and pick them straight from your folders.
+        </div>
+      )}
     </Card>
   );
 }
