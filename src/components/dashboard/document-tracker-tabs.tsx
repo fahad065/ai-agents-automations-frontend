@@ -911,7 +911,7 @@ export function ImportTab({ serviceId, canEdit, summary, onImported }: {
       )}
 
       <div className="mt-5 rounded-lg border border-dashed px-4 py-3 text-xs text-muted-foreground">
-        Coming soon: forward documents by email, and keep a Google Drive, OneDrive or SharePoint folder in sync (Pro).
+        Coming soon: forward documents by email, and pick files straight from Google Drive, OneDrive or SharePoint (Pro).
       </div>
     </Card>
   );
