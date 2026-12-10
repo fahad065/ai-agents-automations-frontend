@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { unzipSync } from "fflate";
 import {
-  AlertTriangle, Archive, Bell, CheckCircle2, ChevronDown, Download, Eye, FileSpreadsheet, FileText, FolderUp, Laptop, Loader2, Lock,
+  AlertTriangle, Archive, Bell, CheckCircle2, ChevronDown, Cloud, Download, Eye, FileSpreadsheet, FileText, FolderUp, Laptop, Loader2, Lock,
   MoreHorizontal, Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Sparkles, Trash2, Upload,
 } from "lucide-react";
 import { SiGoogledrive } from "react-icons/si";
@@ -19,6 +19,7 @@ import { api } from "@/lib/api";
 import { fileContentType } from "@/components/ui/upload-button";
 import { webPhoto } from "@/lib/web-photo";
 import { downloadDriveFile, googleDriveConfigured, pickFromGoogleDrive, preloadGoogleDrive } from "@/lib/google-drive-picker";
+import { downloadMicrosoftFile, MicrosoftPickerError, pickFromMicrosoft, preloadMicrosoft, type MsKind } from "@/lib/microsoft-picker";
 import { readSheet, toIsoDate, type DateFormat, type Sheet } from "@/lib/sheet-parse";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -104,6 +105,9 @@ const CATEGORY_LABEL = Object.fromEntries(CATEGORIES.map((c) => [c.value, c.labe
 const FILE_EXT = /\.(pdf|jpe?g|png|webp|avif|heic|heif|tiff?)$/i;
 const FILE_MAX = 25 * 1024 * 1024;
 const isPro = (tier?: string) => tier === "pro" || tier === "custom";
+const ProChip = () => (
+  <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-primary"><Lock size={9} /> Pro</span>
+);
 type ApiErr = { response?: { status?: number; data?: { message?: string; errors?: { row: number; message: string }[] } }; message?: string };
 const errMsg = (e: unknown, fallback: string) => (e as ApiErr)?.response?.data?.message || (e as ApiErr)?.message || fallback;
 const fmtBytes = (b: number) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : b >= 1024 ** 2 ? `${(b / 1024 ** 2).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
@@ -303,10 +307,12 @@ export function DocumentsTab({ serviceId, canEdit, summary, reloadSummary }: {
 
   // Google Drive (Pro): Google's own window; each picked file is downloaded here, then uploaded like any other.
   const pro = isPro(tier);
-  const driveOn = googleDriveConfigured && pro && canEdit;
-  useEffect(() => { if (driveOn) preloadGoogleDrive(); }, [driveOn]);
+  const drivesOn = pro && canEdit;
+  useEffect(() => { if (drivesOn) { preloadGoogleDrive(); preloadMicrosoft(); } }, [drivesOn]);
+  const proOnly = () => toast.info("Picking files from Google Drive, OneDrive or SharePoint is on the Pro plan — upgrade on the Billing tab.");
   const fromGoogleDrive = async () => {
-    if (!pro) { toast.info("Picking files from Google Drive is on the Pro plan — upgrade on the Billing tab."); return; }
+    if (!pro) { proOnly(); return; }
+    if (!googleDriveConfigured) { toast.info("Google Drive isn't switched on for this site yet — please try again later."); return; }
     try {
       const { picks, accessToken } = await pickFromGoogleDrive();
       if (!picks.length) return;
@@ -319,6 +325,29 @@ export function DocumentsTab({ serviceId, canEdit, summary, reloadSummary }: {
       if (ok.length) await runUploads(ok.map((p) => ({ name: p.name, get: () => downloadDriveFile(p, accessToken) })));
     } catch (e) {
       toast.error(errMsg(e, "Google Drive didn't open — please try again."));
+    }
+  };
+
+  // OneDrive / SharePoint (Pro): Microsoft's own picker window; files downloaded here, then uploaded like any other.
+  const fromMicrosoft = async (kind: MsKind) => {
+    if (!pro) { proOnly(); return; }
+    try {
+      const picks = await pickFromMicrosoft(kind);
+      if (!picks.length) return;
+      const errors: string[] = [];
+      const ok = picks.filter((p) => {
+        if (p.size > FILE_MAX) { errors.push(`${p.name}: over 25 MB`); return false; }
+        return true;
+      });
+      if (errors.length) toast.error(errors.slice(0, 3).join("\n") + (errors.length > 3 ? `\n…and ${errors.length - 3} more` : ""));
+      if (ok.length) await runUploads(ok.map((p) => ({ name: p.name, get: () => downloadMicrosoftFile(p, kind) })));
+    } catch (e) {
+      if (e instanceof MicrosoftPickerError) {
+        if (e.message === "cancelled") return;
+        if (e.retry) toast.info(e.message); else toast.error(e.message);
+        return;
+      }
+      toast.error(errMsg(e, "OneDrive didn't open — please try again."));
     }
   };
 
@@ -423,22 +452,26 @@ export function DocumentsTab({ serviceId, canEdit, summary, reloadSummary }: {
                   {queue ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />} {queue ? `Uploading ${queue.done}/${queue.total}` : "Upload"}
                   {!queue && <ChevronDown size={13} />}
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-72 max-w-[calc(100vw-2rem)]">
+                <DropdownMenuContent align="end" className="w-80 max-w-[calc(100vw-2rem)]">
                   <DropdownMenuItem onClick={() => filesInput.current?.click()} data-testid="tracker-upload-computer">
                     <Laptop size={14} /> Files or a ZIP from this computer
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => folderInput.current?.click()}>
                     <FolderUp size={14} /> A folder from this computer
                   </DropdownMenuItem>
-                  {googleDriveConfigured && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onClick={fromGoogleDrive} data-testid="tracker-upload-gdrive">
-                        <SiGoogledrive size={14} style={{ color: "#1FA463" }} /> Google Drive
-                        {!pro && <span className="ml-auto inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-primary"><Lock size={9} /> Pro</span>}
-                      </DropdownMenuItem>
-                    </>
-                  )}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={fromGoogleDrive} data-testid="tracker-upload-gdrive">
+                    <SiGoogledrive size={14} style={{ color: "#1FA463" }} /> Google Drive
+                    {!pro && <ProChip />}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => fromMicrosoft("work")} data-testid="tracker-upload-ms-work">
+                    <Cloud size={14} style={{ color: "#0078D4" }} /> <span className="min-w-0">OneDrive / SharePoint <span className="text-muted-foreground">(work)</span></span>
+                    {!pro && <ProChip />}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => fromMicrosoft("personal")} data-testid="tracker-upload-ms-personal">
+                    <Cloud size={14} style={{ color: "#0078D4" }} /> <span className="min-w-0">OneDrive <span className="text-muted-foreground">(personal)</span></span>
+                    {!pro && <ProChip />}
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </>
@@ -959,11 +992,9 @@ export function ImportTab({ serviceId, canEdit, summary, onImported }: {
         </>
       )}
 
-      {googleDriveConfigured && (
-        <div className="mt-5 rounded-lg border border-dashed px-4 py-3 text-xs text-muted-foreground">
-          Documents in Google Drive? On Pro, use Upload → Google Drive on the Documents tab and pick them straight from your folders.
-        </div>
-      )}
+      <div className="mt-5 rounded-lg border border-dashed px-4 py-3 text-xs text-muted-foreground">
+        Documents in Google Drive, OneDrive or SharePoint? On Pro, use Upload on the Documents tab and pick them straight from your folders.
+      </div>
     </Card>
   );
 }
