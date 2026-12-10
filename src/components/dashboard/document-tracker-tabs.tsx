@@ -439,10 +439,6 @@ export function DocumentsTab({ serviceId, canEdit, summary, reloadSummary }: {
                       </DropdownMenuItem>
                     </>
                   )}
-                  <DropdownMenuItem disabled>
-                    <FolderUp size={14} /> OneDrive / SharePoint
-                    <span className="ml-auto rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-muted-foreground">Soon</span>
-                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </>
