@@ -743,12 +743,14 @@ function AiKeyCard({ svc, canEdit, onSaved }: { svc: ServiceRow; canEdit: boolea
   // AI key opens the add-key dialog once (per service, per browser session).
   const [prompted, setPrompted] = useState(false);
   useEffect(() => {
-    if (prompted || !canEdit || isAdmin || keys === null || !(missing || noneAtAll)) return;
+    // Only when there's no AI key at all — a missing chosen provider just
+    // shows the inline warning (the tracker falls back to the other keys).
+    if (prompted || !canEdit || isAdmin || keys === null || firstOnFile) return;
     const k = `lm_keyprompt_${svc._id}`;
     try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, "1"); } catch { /* ignore */ }
     setPrompted(true);
     setAdding(true);
-  }, [prompted, canEdit, isAdmin, keys, missing, noneAtAll, svc._id]);
+  }, [prompted, canEdit, isAdmin, keys, firstOnFile, svc._id]);
 
   return (
     <Card title="AI key" right={saving ? <Loader2 size={14} className="animate-spin text-muted-foreground" /> : null}>
@@ -775,7 +777,7 @@ function AiKeyCard({ svc, canEdit, onSaved }: { svc: ServiceRow; canEdit: boolea
         onSaved={() => { setAdding(false); loadKeys(); }}
         defaultProvider={missing || "openai"}
         ownerId={isAdmin && svc.userId && String(svc.userId) !== String((user as any)?._id) ? String(svc.userId) : undefined}
-        notice={prompted && (missing || noneAtAll)
+        notice={prompted && !firstOnFile
           ? `${svc.name} needs one of your own AI keys (OpenAI, Claude or Gemini) to work. It's saved encrypted on your account and billed by that provider to you.`
           : "Saved encrypted on this account and used only for this account's services."}
         cancelLabel="Not now"
