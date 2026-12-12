@@ -743,13 +743,16 @@ function AiKeyCard({ svc, canEdit, onSaved }: { svc: ServiceRow; canEdit: boolea
     <Card title="AI key" right={saving ? <Loader2 size={14} className="animate-spin text-muted-foreground" /> : null}>
       <p className="mb-3 text-xs text-muted-foreground">
         Which of your own AI keys this service uses. Usage is billed by that provider to you — LogicMate never adds a charge.
+        {svc.pipelineType === "document_tracker" ? " If that key can't read a file (no usable model, refused, out of credit), your other keys are tried next." : ""}
       </p>
       <div className="max-w-sm" data-testid="ai-key-picker">
         <Combobox value={value} onChange={save} options={options} disabled={!canEdit || saving} placeholder="Automatic" />
       </div>
       {(missing || noneAtAll) && (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-[#f59e0b]/30 bg-[#f59e0b]/8 px-3 py-2 text-xs text-[#b45309]" data-testid="ai-key-missing">
-          <span>{missing ? `There's no ${AI_NAMES[missing]} key on this account yet.` : "No OpenAI, Claude or Gemini key on this account yet."}</span>
+          <span>{missing
+            ? `There's no ${AI_NAMES[missing]} key on this account yet.${svc.pipelineType === "document_tracker" && firstOnFile ? ` Files are read with your ${AI_NAMES[firstOnFile]} key until you add one.` : ""}`
+            : "No OpenAI, Claude or Gemini key on this account yet."}</span>
           {canEdit || isAdmin ? (
             <Button size="sm" variant="outline" onClick={() => setAdding(true)} className="h-7 text-xs">Add {missing ? AI_NAMES[missing] : "a"} key</Button>
           ) : null}
