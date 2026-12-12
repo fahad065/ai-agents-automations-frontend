@@ -122,6 +122,12 @@ function signInError(e: unknown, popupMessage: string): MicrosoftPickerError {
     clearStaleInteraction();
     return new MicrosoftPickerError("A Microsoft sign-in window was still open — close it and click OneDrive again.", true);
   }
+  // Work/school accounts whose company only lets an IT admin approve new apps
+  // (LogicMate isn't publisher-verified yet): AADSTS65001 / 90094 / 90095.
+  const detail = `${(e as { errorMessage?: string })?.errorMessage || ""} ${(e as { subError?: string })?.subError || ""}`;
+  if (/AADSTS(65001|90094|90095)|admin.{0,20}(consent|approv)|consent_required/i.test(detail) || c === "consent_required") {
+    return new MicrosoftPickerError("Your company needs its IT admin to approve LogicMate once before you can pick files from OneDrive or SharePoint. Ask them to approve it in Microsoft (Enterprise apps → LogicMate), or send the request Microsoft offered, then try again.");
+  }
   return new MicrosoftPickerError(`Microsoft sign-in didn't finish${c ? ` (${c})` : ""} — please try again.`);
 }
 
