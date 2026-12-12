@@ -19,6 +19,7 @@ import { loc } from "@/lib/localize";
 import { toServiceView, serviceStatusLabel } from "@/lib/service-view";
 import { CustomPlanCard } from "./custom-plan-card";
 import { TieredPricing, type PricingTierView } from "./tiered-pricing";
+import { useStartTrial } from "./use-start-trial";
 import { BrochureButton } from "@/components/marketing/brochure-button";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -78,6 +79,7 @@ export function AutomationDetailPage({ slug }: { slug: string }) {
   const [showDemo, setShowDemo] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const { startTrial, starting, autostarting } = useStartTrial(automation, "/automations", isAuthenticated);
   const heroRef = useRef<HTMLDivElement>(null);
   const featuresRef = useRef<HTMLDivElement>(null);
 
@@ -112,11 +114,11 @@ export function AutomationDetailPage({ slug }: { slug: string }) {
     return () => ctx.revert();
   }, [automation]);
 
-  if (loading) {
+  if (loading || autostarting) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4">
         <Loader2 size={32} className="animate-spin text-primary" />
-        <p className="text-muted-foreground">Loading...</p>
+        <p className="text-muted-foreground">{autostarting ? "Starting your free trial…" : "Loading..."}</p>
       </div>
     );
   }
@@ -132,22 +134,22 @@ export function AutomationDetailPage({ slug }: { slug: string }) {
     );
   }
 
-  // Deep-link straight to this module's setup form on My Modules instead of
-  // the plain grid/dashboard — mirrors agent-detail-page.tsx's fix, and
-  // fixes a pre-existing inconsistency where this page's "Get started"
-  // pointed authenticated users at bare /dashboard (no modules setup at
-  // all) instead of /dashboard/modules.
   const openModulePath = `/dashboard/modules?openModule=${automation.slug}`;
-  const getStartedHref = isAuthenticated
-    ? openModulePath
-    : `/auth/signup?redirect=${encodeURIComponent(openModulePath)}`;
+  // Live service: plans are picked in the pricing section (Basic/Pro), the
+  // same flow as chatbots — see use-start-trial.ts. Not live yet: the old
+  // link (Browse Services shows it as coming soon).
+  const isLive = automation.status === "active";
+  const getStartedHref = isLive
+    ? "#pricing"
+    : isAuthenticated ? openModulePath : `/auth/signup?redirect=${encodeURIComponent(openModulePath)}`;
+  const planClick = (tier: "basic" | "pro") => (isLive ? startTrial(tier) : window.location.assign(getStartedHref));
 
   // YouTube links play in an embed; an uploaded video file in a <video> player.
   const embedUrl = automation.demoVideoUrl ? youtubeEmbedUrl(automation.demoVideoUrl) : null;
   const videoFile = automation.demoVideoUrl && !embedUrl ? automation.demoVideoUrl : null;
 
   const ctaLabel = automation.status === "active"
-    ? (isAuthenticated ? (isAr ? "فتح لوحة التحكم" : "Open dashboard") : (isAr ? "ابدأ مجاناً" : "Get started free"))
+    ? (isAr ? "ابدأ مجاناً" : "Get started free")
     : (isAr ? "انضم للقائمة" : "Join waitlist");
 
   return (
@@ -481,10 +483,11 @@ export function AutomationDetailPage({ slug }: { slug: string }) {
           isAr={isAr}
           isLive={automation.status === "active"}
           isAuthenticated={isAuthenticated}
-          getStartedHref={getStartedHref}
+          onStart={planClick}
+          starting={starting}
         />
       ) : automation.pricing && (
-        <section className="border-b px-6 py-20">
+        <section id="pricing" className="border-b px-6 py-20">
           <div className="mx-auto max-w-[900px] text-center">
             <h2 className="mb-3 text-[clamp(24px,3vw,40px)] font-bold text-foreground">
               {isAr ? "تسعير بسيط" : "Simple pricing"}
@@ -513,8 +516,8 @@ export function AutomationDetailPage({ slug }: { slug: string }) {
                     </li>
                   ))}
                 </ul>
-                <Button nativeButton={false} variant="outline" render={<Link href={getStartedHref} />} className="w-full">
-                  {automation.status === "active" ? (isAuthenticated ? (isAr ? "فتح لوحة التحكم" : "Open dashboard") : (isAr ? "ابدأ" : "Get started")) : (isAr ? "انضم للقائمة" : "Join waitlist")}
+                <Button variant="outline" onClick={() => planClick("basic")} disabled={starting} className="w-full">
+                  {automation.status === "active" ? (isAr ? "ابدأ" : "Get started") : (isAr ? "انضم للقائمة" : "Join waitlist")}
                 </Button>
               </div>
 
@@ -539,8 +542,8 @@ export function AutomationDetailPage({ slug }: { slug: string }) {
                     </li>
                   ))}
                 </ul>
-                <Button nativeButton={false} render={<Link href={getStartedHref} />} className="w-full gap-1.5 shadow-[0_4px_20px_rgba(124,58,237,0.35)]">
-                  {automation.status === "active" ? (isAuthenticated ? (isAr ? "فتح لوحة التحكم" : "Open dashboard") : (isAr ? "ابدأ التجربة المجانية" : "Start free trial")) : (isAr ? "انضم للقائمة" : "Join waitlist")}
+                <Button onClick={() => planClick("basic")} disabled={starting} className="w-full gap-1.5 shadow-[0_4px_20px_rgba(124,58,237,0.35)]">
+                  {automation.status === "active" ? (isAr ? "ابدأ التجربة المجانية" : "Start free trial") : (isAr ? "انضم للقائمة" : "Join waitlist")}
                   <ArrowRight size={14} />
                 </Button>
                 <p className="mt-2.5 text-center text-[11px] text-muted-foreground">{isAr ? "لا حاجة لبطاقة ائتمان" : "No credit card required"}</p>
@@ -591,7 +594,7 @@ export function AutomationDetailPage({ slug }: { slug: string }) {
           </p>
           <Button nativeButton={false} render={<Link href={getStartedHref} />} className="gap-2 rounded-[10px] px-8 py-6 text-[15px] shadow-[0_4px_20px_rgba(124,58,237,0.35)]">
             {automation.status === "active"
-              ? (isAuthenticated ? (isAr ? "فتح لوحة التحكم" : "Open dashboard") : (isAr ? "ابدأ مجاناً" : "Start free"))
+              ? (isAr ? "ابدأ مجاناً" : "Start free")
               : (isAr ? "انضم للقائمة" : "Join waitlist")
             }
             <ArrowRight size={15} />

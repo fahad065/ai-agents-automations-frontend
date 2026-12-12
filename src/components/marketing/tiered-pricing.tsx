@@ -5,7 +5,6 @@
 // section in chatbot-detail-page.tsx (it creates the bot in place).
 
 import { useState } from "react";
-import Link from "next/link";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -25,11 +24,13 @@ interface Props {
   isAr: boolean;
   isLive: boolean;
   isAuthenticated: boolean;
-  getStartedHref: string;
+  /** Basic/Pro clicked — use-start-trial.ts (signup first when logged out). */
+  onStart: (tier: "basic" | "pro") => void;
+  starting?: boolean;
   service: { name: string; slug: string; type: "agent" | "automation"; pipelineType?: string };
 }
 
-export function TieredPricing({ tiers, custom, isAr, isLive, isAuthenticated, getStartedHref, service }: Props) {
+export function TieredPricing({ tiers, custom, isAr, isLive, onStart, starting, service }: Props) {
   const [cycle, setCycle] = useState<"monthly" | "annual">("monthly");
   const basic = tiers.find((t) => t.key === "basic");
   const pro = tiers.find((t) => t.key === "pro");
@@ -40,7 +41,7 @@ export function TieredPricing({ tiers, custom, isAr, isLive, isAuthenticated, ge
   const maxSavePct = Math.max(0, ...[basic, pro].map((t) =>
     t.monthly > 0 && t.annual > 0 && t.annual < t.monthly ? Math.round((1 - t.annual / t.monthly) * 100) : 0));
   const cta = isLive
-    ? (isAuthenticated ? (isAr ? "فتح لوحة التحكم" : "Open dashboard") : (isAr ? "ابدأ التجربة المجانية" : "Start free trial"))
+    ? (isAr ? "ابدأ التجربة المجانية" : "Start free trial")
     : (isAr ? "انضم للقائمة" : "Join waitlist");
   const showCustom = !!custom?.hasCustomPlan;
 
@@ -72,9 +73,10 @@ export function TieredPricing({ tiers, custom, isAr, isLive, isAuthenticated, ge
         ))}
       </ul>
       <Button
-        nativeButton={false}
         variant={highlighted ? "default" : "outline"}
-        render={<Link href={getStartedHref} />}
+        onClick={() => onStart(t.key === "pro" ? "pro" : "basic")}
+        disabled={starting}
+        data-testid={`start-${t.key}`}
         className={cn("w-full gap-1.5", highlighted && "shadow-[0_4px_20px_rgba(124,58,237,0.35)]")}
       >
         {cta} {highlighted && <ArrowRight size={14} />}

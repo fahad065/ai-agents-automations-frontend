@@ -21,6 +21,7 @@ import { loc } from "@/lib/localize";
 import { toServiceView, serviceStatusLabel } from "@/lib/service-view";
 import { CustomPlanCard } from "./custom-plan-card";
 import { TieredPricing, type PricingTierView } from "./tiered-pricing";
+import { useStartTrial } from "./use-start-trial";
 import { BrochureButton } from "@/components/marketing/brochure-button";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -83,6 +84,7 @@ export function AgentDetailPage({ slug }: { slug: string }) {
   const [showDemo, setShowDemo] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const { startTrial, starting, autostarting } = useStartTrial(agent, "/agents", isAuthenticated);
   const heroRef = useRef<HTMLDivElement>(null);
   const featuresRef = useRef<HTMLDivElement>(null);
 
@@ -120,13 +122,13 @@ export function AgentDetailPage({ slug }: { slug: string }) {
     return () => ctx.revert();
   }, [agent]);
 
-  if (loading) {
+  if (loading || autostarting) {
     return (
       <div className="min-h-screen bg-background">
         <Navbar />
         <div className="flex min-h-[70vh] flex-col items-center justify-center gap-4">
           <Loader2 size={32} className="animate-spin text-primary" />
-          <p className="text-muted-foreground">Loading agent...</p>
+          <p className="text-muted-foreground">{autostarting ? "Starting your free trial…" : "Loading agent..."}</p>
         </div>
         <Footer />
       </div>
@@ -148,15 +150,15 @@ export function AgentDetailPage({ slug }: { slug: string }) {
     );
   }
 
-  // Deep-link straight to this module's setup form on My Modules instead of
-  // the plain grid — for a logged-in visitor that's an immediate jump, and
-  // for a logged-out one the redirect param carries it through signup (see
-  // signup-form.tsx / verify-email / login-form.tsx) so they land on the
-  // same setup form right after verifying instead of losing their intent.
   const openModulePath = `/dashboard/modules?openModule=${agent.slug}`;
-  const getStartedHref = isAuthenticated
-    ? openModulePath
-    : `/auth/signup?redirect=${encodeURIComponent(openModulePath)}`;
+  // Live service: plans are picked in the pricing section (Basic/Pro), the
+  // same flow as chatbots — see use-start-trial.ts. Not live yet: the old
+  // link (Browse Services shows it as coming soon).
+  const isLive = agent.status === "active";
+  const getStartedHref = isLive
+    ? "#pricing"
+    : isAuthenticated ? openModulePath : `/auth/signup?redirect=${encodeURIComponent(openModulePath)}`;
+  const planClick = (tier: "basic" | "pro") => (isLive ? startTrial(tier) : window.location.assign(getStartedHref));
 
   // YouTube links play in an embed; an uploaded video file in a <video> player.
   const embedUrl = agent.demoVideoUrl ? youtubeEmbedUrl(agent.demoVideoUrl) : null;
@@ -224,7 +226,7 @@ export function AgentDetailPage({ slug }: { slug: string }) {
                   render={<Link href={getStartedHref} />}
                   className="gap-2 rounded-[10px] px-5 py-6 text-[15px] whitespace-nowrap shadow-[0_4px_24px_rgba(124,58,237,0.4),0_0_0_1px_rgba(124,58,237,0.3)]"
                 >
-                  {isAuthenticated ? (isAr ? "إضافة للوحة التحكم" : "Add to dashboard") : (isAr ? "ابدأ مجاناً" : "Get started free")}
+                  {agent.status === "active" ? (isAr ? "ابدأ التجربة المجانية" : "Start free trial") : (isAr ? "انضم للقائمة" : "Join waitlist")}
                   <ArrowRight size={15} />
                 </Button>
 
@@ -485,10 +487,11 @@ export function AgentDetailPage({ slug }: { slug: string }) {
           isAr={isAr}
           isLive={agent.status === "active"}
           isAuthenticated={isAuthenticated}
-          getStartedHref={getStartedHref}
+          onStart={planClick}
+          starting={starting}
         />
       ) : agent.pricing && (
-        <section className="border-b bg-card px-6 py-20">
+        <section id="pricing" className="border-b bg-card px-6 py-20">
           <div className="mx-auto max-w-[900px] text-center">
             <h2 className="mb-3 text-[clamp(24px,3vw,40px)] font-bold text-foreground">
               {isAr ? "تسعير بسيط" : "Simple pricing"}
@@ -517,8 +520,8 @@ export function AgentDetailPage({ slug }: { slug: string }) {
                     </li>
                   ))}
                 </ul>
-                <Button nativeButton={false} variant="outline" render={<Link href={getStartedHref} />} className="w-full">
-                  {agent.status === "active" ? (isAuthenticated ? (isAr ? "إضافة للوحة التحكم" : "Add to dashboard") : (isAr ? "ابدأ" : "Get started")) : (isAr ? "انضم للقائمة" : "Join waitlist")}
+                <Button variant="outline" onClick={() => planClick("basic")} disabled={starting} className="w-full">
+                  {agent.status === "active" ? (isAr ? "ابدأ" : "Get started") : (isAr ? "انضم للقائمة" : "Join waitlist")}
                 </Button>
               </div>
 
@@ -543,8 +546,8 @@ export function AgentDetailPage({ slug }: { slug: string }) {
                     </li>
                   ))}
                 </ul>
-                <Button nativeButton={false} render={<Link href={getStartedHref} />} className="w-full gap-1.5 shadow-[0_4px_20px_rgba(124,58,237,0.35)]">
-                  {agent.status === "active" ? (isAuthenticated ? (isAr ? "إضافة للوحة التحكم" : "Add to dashboard") : (isAr ? "ابدأ التجربة المجانية" : "Start free trial")) : (isAr ? "انضم للقائمة" : "Join waitlist")}
+                <Button onClick={() => planClick("basic")} disabled={starting} className="w-full gap-1.5 shadow-[0_4px_20px_rgba(124,58,237,0.35)]">
+                  {agent.status === "active" ? (isAr ? "ابدأ التجربة المجانية" : "Start free trial") : (isAr ? "انضم للقائمة" : "Join waitlist")}
                   <ArrowRight size={14} />
                 </Button>
                 <p className="mt-2.5 text-center text-[11px] text-muted-foreground">{isAr ? "لا حاجة لبطاقة ائتمان" : "No credit card required"}</p>
@@ -595,7 +598,7 @@ export function AgentDetailPage({ slug }: { slug: string }) {
           </p>
           <Button nativeButton={false} render={<Link href={getStartedHref} />} className="gap-2 rounded-[10px] px-8 py-6 text-[15px] shadow-[0_4px_20px_rgba(124,58,237,0.35)]">
             {agent.status === "active"
-              ? (isAuthenticated ? (isAr ? "إضافة للوحة التحكم" : "Add to my dashboard") : (isAr ? "ابدأ مجاناً" : "Start free"))
+              ? (isAr ? "ابدأ مجاناً" : "Start free")
               : (isAr ? "انضم للقائمة" : "Join waitlist")
             }
             <ArrowRight size={15} />
