@@ -77,6 +77,10 @@ function getToken(): Promise<string> {
     const client = (window as any).google.accounts.oauth2.initTokenClient({
       client_id: CLIENT_ID,
       scope: SCOPE,
+      // Ask for drive.file only. By default Google adds every permission this account
+      // ever granted the project (e.g. the old YouTube agent's), and drive.file can't
+      // be requested together with those.
+      include_granted_scopes: false,
       callback: (r: any) => {
         if (r?.error || !r?.access_token) { reject(new Error("Google didn't allow access — please try again.")); return; }
         token = { value: r.access_token, expires: Date.now() + Number(r.expires_in || 3600) * 1000 };
