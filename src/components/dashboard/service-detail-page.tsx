@@ -13,8 +13,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
-  ArrowLeft, Bell, CheckCircle2, ChevronDown, ChevronRight, CreditCard, ExternalLink, FileSpreadsheet, FileText, Info,
-  Loader2, Pause, Play, RefreshCw, Save, Settings2, Terminal, Trash2, XCircle,
+  ArrowLeft, Bell, Building2, CheckCircle2, ChevronDown, ChevronRight, CreditCard, ExternalLink, FileSpreadsheet, FileText, Info,
+  Loader2, Pause, Play, Receipt, RefreshCw, Save, Settings2, Terminal, Trash2, Users, XCircle,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/store/auth.store";
@@ -32,6 +32,7 @@ import { cn } from "@/lib/utils";
 import { SubscriptionBillingTab } from "./subscription-billing-tab";
 import { ApiKeyDialog, PROVIDERS } from "./api-key-dialog";
 import { DocumentsTab, ImportTab, RemindersTab, TrackerCustomLimitsCard, useTrackerSummary } from "./document-tracker-tabs";
+import { BusinessTab, CustomersTab, InvoicesTab, PaymentImportTab, PaymentRemindersTab, PaymentsCustomLimitsCard, usePaymentSummary } from "./payment-reminders-tabs";
 
 interface ServiceRow {
   _id: string;
@@ -76,7 +77,7 @@ interface Run {
   logs?: string[];
 }
 
-type TabKey = "overview" | "settings" | "runs" | "billing" | "documents" | "import" | "reminders";
+type TabKey = "overview" | "settings" | "runs" | "billing" | "documents" | "import" | "reminders" | "invoices" | "customers" | "business";
 type TabDef = { key: TabKey; label: string; icon: typeof Info };
 const TABS: TabDef[] = [
   { key: "overview", label: "Overview", icon: Info },
@@ -93,7 +94,18 @@ const TRACKER_TABS: TabDef[] = [
   { key: "runs", label: "File reading", icon: Terminal },
   { key: "billing", label: "Billing", icon: CreditCard },
 ];
-const ALL_KEYS = new Set<string>([...TABS, ...TRACKER_TABS].map((t) => t.key));
+// Invoice & Payment Reminders: also works on its own.
+const PAYMENTS_TABS: TabDef[] = [
+  { key: "overview", label: "Overview", icon: Info },
+  { key: "invoices", label: "Invoices", icon: Receipt },
+  { key: "customers", label: "Customers", icon: Users },
+  { key: "import", label: "Import", icon: FileSpreadsheet },
+  { key: "reminders", label: "Reminders", icon: Bell },
+  { key: "business", label: "Business details", icon: Building2 },
+  { key: "runs", label: "File reading", icon: Terminal },
+  { key: "billing", label: "Billing", icon: CreditCard },
+];
+const ALL_KEYS = new Set<string>([...TABS, ...TRACKER_TABS, ...PAYMENTS_TABS].map((t) => t.key));
 
 const STATUS_PILL: Record<string, string> = {
   active: "bg-[#22c55e]/10 text-[#22c55e]",
@@ -197,7 +209,9 @@ export function ServiceDetailPage({ id }: { id: string }) {
   };
 
   const isTracker = svc?.pipelineType === "document_tracker";
-  const tabs = isTracker ? TRACKER_TABS : TABS;
+  const isPayments = svc?.pipelineType === "payment_reminders";
+  const worksAlone = isTracker || isPayments;
+  const tabs = isTracker ? TRACKER_TABS : isPayments ? PAYMENTS_TABS : TABS;
   const activeTab: TabKey = tabs.some((t) => t.key === tab) ? tab : "overview";
 
   if (loading) return <div className="p-15 text-center"><Loader2 size={24} className="mx-auto animate-spin text-primary" /></div>;
@@ -247,16 +261,21 @@ export function ServiceDetailPage({ id }: { id: string }) {
 
         <div className="min-w-0">
           {activeTab === "overview" && (
-            <OverviewTab svc={svc} isOwner={isOwner} canRun={!isTracker} starting={starting} onRun={runNow} onTogglePause={togglePause}
+            <OverviewTab svc={svc} isOwner={isOwner} canRun={!worksAlone} starting={starting} onRun={runNow} onTogglePause={togglePause}
               onDelete={() => setConfirmDelete(true)} onRename={(s) => setSvc(s)} />
           )}
           {isTracker && ["documents", "import", "reminders"].includes(activeTab) && (
             <TrackerTabs tab={activeTab} serviceId={id} canEdit={isOwner || isAdmin} />
           )}
+          {isPayments && ["invoices", "customers", "import", "reminders", "business"].includes(activeTab) && (
+            <PaymentTabs tab={activeTab} serviceId={id} canEdit={isOwner || isAdmin} />
+          )}
           {activeTab === "settings" && <SettingsTab svc={svc} canEdit={isOwner} onSaved={setSvc} />}
-          {activeTab === "runs" && <RunsTab serviceId={id} trackerSid={isTracker ? id : undefined} canRun={isOwner && !isTracker} starting={starting} onRun={runNow}
-            intro={isTracker ? "Each uploaded file is read once with your own AI key. Failed reads can be retried from the document's menu." : undefined} />}
+          {activeTab === "runs" && <RunsTab serviceId={id} trackerSid={isTracker ? id : undefined} paymentsSid={isPayments ? id : undefined} canRun={isOwner && !worksAlone} starting={starting} onRun={runNow}
+            intro={isTracker ? "Each uploaded file is read once with your own AI key. Failed reads can be retried from the document's menu."
+              : isPayments ? "Each uploaded invoice is read once with your own AI key. Failed reads can be retried from the invoice's menu." : undefined} />}
           {activeTab === "billing" && isTracker && isAdmin && <TrackerCustomLimitsCard serviceId={id} />}
+          {activeTab === "billing" && isPayments && isAdmin && <PaymentsCustomLimitsCard serviceId={id} />}
           {activeTab === "billing" && (
             <SubscriptionBillingTab basePath={`/userservices/${id}`} pricingMethod="patch" isAdmin={isAdmin}
               upgradeBlurb="Pro raises your limits and adds the extra features listed on this service's page." />
@@ -304,7 +323,7 @@ function OverviewTab({ svc, isOwner, canRun, starting, onRun, onTogglePause, onD
     setSaving(false);
   };
 
-  const isTrackerSvc = svc.pipelineType === "document_tracker";
+  const isTrackerSvc = svc.pipelineType === "document_tracker" || svc.pipelineType === "payment_reminders";
   const stats: { label: string; value: string; testId?: string }[] = [
     { label: trialDays !== null ? "Trial left" : "Next payment", value: svc.isFreeForever ? "Free" : trialDays !== null ? `${trialDays} day${trialDays === 1 ? "" : "s"}` : fmtDate(svc.nextRenewalDate) },
     { label: isTrackerSvc ? "Files read" : "Runs", value: String(svc.usage?.runs ?? svc.totalRuns ?? 0), testId: "runs-count" },
@@ -457,7 +476,8 @@ function SettingsTab({ svc, canEdit, onSaved }: { svc: ServiceRow; canEdit: bool
 }
 
 // ── Runs ────────────────────────────────────────────────────
-function RunsTab({ serviceId, trackerSid, canRun, starting, onRun, intro }: { serviceId: string; trackerSid?: string; canRun: boolean; starting: boolean; onRun: () => void; intro?: string }) {
+function RunsTab({ serviceId, trackerSid, paymentsSid, canRun, starting, onRun, intro }: { serviceId: string; trackerSid?: string; paymentsSid?: string; canRun: boolean; starting: boolean; onRun: () => void; intro?: string }) {
+  const readsPath = trackerSid ? `/document-tracker/${trackerSid}/reads/` : paymentsSid ? `/payment-reminders/${paymentsSid}/reads/` : null;
   const [runs, setRuns] = useState<Run[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -499,10 +519,10 @@ function RunsTab({ serviceId, trackerSid, canRun, starting, onRun, intro }: { se
     } catch {
       setLogs((l) => ({ ...l, [run.runId]: ["Couldn't load the log."] }));
     }
-    // Document tracker: what the AI read from this file.
-    if (trackerSid) {
+    // Document tracker / invoices: what the AI read from this file.
+    if (readsPath) {
       try {
-        const res = await api.get(`/document-tracker/${trackerSid}/reads/${encodeURIComponent(run.runId)}`);
+        const res = await api.get(`${readsPath}${encodeURIComponent(run.runId)}`);
         setReads((m) => ({ ...m, [run.runId]: res.data?.data || res.data }));
       } catch {
         setReads((m) => ({ ...m, [run.runId]: null }));
@@ -550,8 +570,8 @@ function RunsTab({ serviceId, trackerSid, canRun, starting, onRun, intro }: { se
                         <ExternalLink size={12} /> Open the result
                       </a>
                     )}
-                    {trackerSid && <ReadResultPanel read={reads[r.runId]} running={running} />}
-                    {trackerSid && <p className="mb-1 mt-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Log</p>}
+                    {readsPath && <ReadResultPanel read={reads[r.runId]} running={running} fields={paymentsSid ? INVOICE_READ_FIELDS : READ_FIELDS} />}
+                    {readsPath && <p className="mb-1 mt-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Log</p>}
                     <pre className="max-h-72 overflow-auto rounded-md bg-[#0d0d0d] p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-[#d4d4d4]" data-testid="run-log">
                       {logs[r.runId] === undefined ? "Loading…" : logs[r.runId].length ? logs[r.runId].join("\n") : "No log lines yet."}
                     </pre>
@@ -605,12 +625,23 @@ const READ_FIELDS: { key: string; label: string; date?: boolean }[] = [
   { key: "autoRenews", label: "Renews automatically" },
 ];
 
+const INVOICE_READ_FIELDS: { key: string; label: string; date?: boolean }[] = [
+  { key: "direction", label: "To collect / to pay" },
+  { key: "partyName", label: "Customer / supplier" },
+  { key: "invoiceNumber", label: "Invoice number" },
+  { key: "amount", label: "Amount" },
+  { key: "currency", label: "Currency" },
+  { key: "issueDate", label: "Issue date", date: true },
+  { key: "dueDate", label: "Due date", date: true },
+  { key: "customerEmail", label: "Customer email" },
+];
+
 const fmtIsoDate = (v: string) => {
   const d = new Date(`${v}T00:00:00Z`);
   return isNaN(d.getTime()) ? v : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 };
 
-function ReadResultPanel({ read, running }: { read: ReadResult | null | undefined; running: boolean }) {
+function ReadResultPanel({ read, running, fields: FIELDS = READ_FIELDS }: { read: ReadResult | null | undefined; running: boolean; fields?: typeof READ_FIELDS }) {
   if (read === undefined) return <p className="text-xs text-muted-foreground">Loading what the AI read…</p>;
   if (running) return <p className="text-xs text-muted-foreground">Still reading — the details appear here when it finishes.</p>;
   if (read === null) return <p className="text-xs text-muted-foreground">Couldn&apos;t load what the AI read.</p>;
@@ -619,10 +650,12 @@ function ReadResultPanel({ read, running }: { read: ReadResult | null | undefine
   }
   const fields = read.fields || {};
   const unsure = new Set(read.ambiguous || []);
-  const rows = READ_FIELDS.filter((f) => (fields[f.key] !== undefined && fields[f.key] !== "") || unsure.has(f.key));
+  const rows = FIELDS.filter((f) => (fields[f.key] !== undefined && fields[f.key] !== "") || unsure.has(f.key));
   const show = (f: (typeof READ_FIELDS)[number]) => {
     const v = fields[f.key];
-    if (v === undefined || v === "") return null;
+    if (v === undefined || v === "" || v === null) return null;
+    if (f.key === "direction") return v === "pay" ? "To pay (a supplier's bill)" : "To collect (our invoice)";
+    if (f.key === "amount") return Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     if (f.date) return fmtIsoDate(String(v));
     if (f.key === "noticeDays") return `${v} days`;
     if (f.key === "autoRenews") return v ? "Yes" : "No";
@@ -637,7 +670,7 @@ function ReadResultPanel({ read, running }: { read: ReadResult | null | undefine
         {who && <span className="text-[11px] text-muted-foreground">{who}{read.model ? ` · ${read.model}` : ""}{typeof read.confidence === "number" ? ` · ${Math.round(read.confidence * 100)}% sure` : ""}</span>}
       </div>
       {rows.length === 0 ? (
-        <p className="text-xs text-muted-foreground">The AI couldn&apos;t find any details in this file — fill them in from the Documents tab.</p>
+        <p className="text-xs text-muted-foreground">The AI couldn&apos;t find any details in this file — fill them in by hand.</p>
       ) : (
         <div className="overflow-hidden rounded-md border">
           {rows.map((f) => {
@@ -681,6 +714,25 @@ function TrackerTabs({ tab, serviceId, canEdit }: { tab: TabKey; serviceId: stri
   if (tab === "import") return <ImportTab serviceId={serviceId} canEdit={canEdit} summary={summary} onImported={reload} />;
   return <RemindersTab serviceId={serviceId} canEdit={canEdit} summary={summary}
     onSaved={(settings) => setSummary((s) => (s ? { ...s, settings, timezoneSet: true } : s))} />;
+}
+
+// ── Invoice & Payment Reminders tabs (one shared summary) ──
+function PaymentTabs({ tab, serviceId, canEdit }: { tab: TabKey; serviceId: string; canEdit: boolean }) {
+  const { summary, reload } = usePaymentSummary(serviceId);
+  const tzDone = useRef(false);
+  // First visit: the browser's time zone, so the daily list arrives in the morning.
+  useEffect(() => {
+    if (!summary || summary.timezoneSet || !canEdit || tzDone.current) return;
+    tzDone.current = true;
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!tz || tz === summary.settings.timezone) return;
+    api.patch(`/payment-reminders/${serviceId}/settings`, { timezone: tz }).then(() => reload()).catch(() => undefined);
+  }, [summary, canEdit, serviceId, reload]);
+  if (tab === "invoices") return <InvoicesTab serviceId={serviceId} canEdit={canEdit} summary={summary} reloadSummary={reload} />;
+  if (tab === "customers") return <CustomersTab serviceId={serviceId} canEdit={canEdit} summary={summary} />;
+  if (tab === "import") return <PaymentImportTab serviceId={serviceId} canEdit={canEdit} summary={summary} onImported={reload} />;
+  if (tab === "business") return <BusinessTab serviceId={serviceId} canEdit={canEdit} summary={summary} onSaved={reload} />;
+  return <PaymentRemindersTab serviceId={serviceId} canEdit={canEdit} summary={summary} onSaved={reload} />;
 }
 
 // ── Which AI key this service uses ──────────────────────────
@@ -756,7 +808,7 @@ function AiKeyCard({ svc, canEdit, onSaved }: { svc: ServiceRow; canEdit: boolea
     <Card title="AI key" right={saving ? <Loader2 size={14} className="animate-spin text-muted-foreground" /> : null}>
       <p className="mb-3 text-xs text-muted-foreground">
         Which of your own AI keys this service uses. Usage is billed by that provider to you — LogicMate never adds a charge.
-        {svc.pipelineType === "document_tracker" ? " If that key can't read a file (no usable model, refused, out of credit), your other keys are tried next." : ""}
+        {svc.pipelineType === "document_tracker" || svc.pipelineType === "payment_reminders" ? " If that key can't read a file (no usable model, refused, out of credit), your other keys are tried next." : ""}
       </p>
       <div className="max-w-sm" data-testid="ai-key-picker">
         <Combobox value={value} onChange={save} options={options} disabled={!canEdit || saving} placeholder="Automatic" />
@@ -764,7 +816,7 @@ function AiKeyCard({ svc, canEdit, onSaved }: { svc: ServiceRow; canEdit: boolea
       {(missing || noneAtAll) && (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-[#f59e0b]/30 bg-[#f59e0b]/8 px-3 py-2 text-xs text-[#b45309]" data-testid="ai-key-missing">
           <span>{missing
-            ? `There's no ${AI_NAMES[missing]} key on this account yet.${svc.pipelineType === "document_tracker" && firstOnFile ? ` Files are read with your ${AI_NAMES[firstOnFile]} key until you add one.` : ""}`
+            ? `There's no ${AI_NAMES[missing]} key on this account yet.${(svc.pipelineType === "document_tracker" || svc.pipelineType === "payment_reminders") && firstOnFile ? ` Files are read with your ${AI_NAMES[firstOnFile]} key until you add one.` : ""}`
             : "No OpenAI, Claude or Gemini key on this account yet."}</span>
           {canEdit || isAdmin ? (
             <Button size="sm" variant="outline" onClick={() => setAdding(true)} className="h-7 text-xs">Add {missing ? AI_NAMES[missing] : "a"} key</Button>

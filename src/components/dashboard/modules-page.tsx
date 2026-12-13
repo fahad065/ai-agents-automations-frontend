@@ -385,7 +385,7 @@ export function MyModulesPage() {
   // The card's three numbers. The document tracker has no run schedule: it
   // reads files as they're added and sends reminders at its own local time.
   const cardStats = (module: UserModule) => {
-    const tracker = module.pipelineType === "document_tracker";
+    const tracker = module.pipelineType === "document_tracker" || module.pipelineType === "payment_reminders";
     const r = module.trackerReminder;
     const place = r?.timezone ? r.timezone.split("/").pop()!.replace(/_/g, " ") : "";
     return [
@@ -435,7 +435,7 @@ export function MyModulesPage() {
   });
   const moduleCards: CardModel[] = filtered.map((m) => {
     const svc = m.moduleId;
-    const tracker = m.pipelineType === "document_tracker";
+    const tracker = m.pipelineType === "document_tracker" || m.pipelineType === "payment_reminders";
     const running = ["active", "trial"].includes(m.status);
     let line = billingLine({ status: m.status, trialEnd: m.trialEndDate, next: m.nextRenewalDate, fee: m.plan?.monthlyFee, currency: m.plan?.currency, free: m.isFreeForever });
     if (m.status === "paused") line = { text: tracker ? "Paused — no reminders are sent until you resume" : "Paused — resume any time", tone: "mute" };

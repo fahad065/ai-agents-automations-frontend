@@ -9,17 +9,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { unzipSync } from "fflate";
 import {
-  AlertTriangle, Archive, Bell, CheckCircle2, ChevronDown, Cloud, Download, Eye, FileSpreadsheet, FileText, FolderUp, Laptop, Loader2, Lock,
+  AlertTriangle, Archive, Bell, CheckCircle2, Download, Eye, FileSpreadsheet, FileText, Loader2,
   MoreHorizontal, Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Sparkles, Trash2, Upload,
 } from "lucide-react";
-import { SiGoogledrive } from "react-icons/si";
 import { api } from "@/lib/api";
 import { fileContentType } from "@/components/ui/upload-button";
-import { webPhoto } from "@/lib/web-photo";
-import { downloadDriveFile, googleDriveConfigured, pickFromGoogleDrive, preloadGoogleDrive } from "@/lib/google-drive-picker";
-import { downloadMicrosoftFile, MicrosoftPickerError, pickFromMicrosoft, preloadMicrosoft, type MsKind } from "@/lib/microsoft-picker";
+import { prepareFile, useUploadSources } from "./upload-sources";
 import { readSheet, toIsoDate, type DateFormat, type Sheet } from "@/lib/sheet-parse";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -102,19 +98,14 @@ const CATEGORIES: ComboboxOption[] = [
 ];
 const CATEGORY_LABEL = Object.fromEntries(CATEGORIES.map((c) => [c.value, c.label]));
 
-const FILE_EXT = /\.(pdf|jpe?g|png|webp|avif|heic|heif|tiff?)$/i;
-const FILE_MAX = 25 * 1024 * 1024;
 const isPro = (tier?: string) => tier === "pro" || tier === "custom";
-const ProChip = () => (
-  <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-primary"><Lock size={9} /> Pro</span>
-);
 type ApiErr = { response?: { status?: number; data?: { message?: string; errors?: { row: number; message: string }[] } }; message?: string };
-const errMsg = (e: unknown, fallback: string) => (e as ApiErr)?.response?.data?.message || (e as ApiErr)?.message || fallback;
-const fmtBytes = (b: number) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : b >= 1024 ** 2 ? `${(b / 1024 ** 2).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
-const fmtDay = (d?: string | null) => (d ? new Date(d + "T00:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
-const fieldLabel = (t: string) => <Label className="mb-1.5 block text-xs font-medium text-muted-foreground">{t}</Label>;
+export const errMsg = (e: unknown, fallback: string) => (e as ApiErr)?.response?.data?.message || (e as ApiErr)?.message || fallback;
+export const fmtBytes = (b: number) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : b >= 1024 ** 2 ? `${(b / 1024 ** 2).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+export const fmtDay = (d?: string | null) => (d ? new Date(d + "T00:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
+export const fieldLabel = (t: string) => <Label className="mb-1.5 block text-xs font-medium text-muted-foreground">{t}</Label>;
 
-function Card({ title, children, right }: { title: string; children: React.ReactNode; right?: React.ReactNode }) {
+export function Card({ title, children, right }: { title: string; children: React.ReactNode; right?: React.ReactNode }) {
   return (
     <div className="mb-4 overflow-hidden rounded-xl border bg-card">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3.5">
@@ -164,38 +155,13 @@ async function uploadOne(serviceId: string, file: File, renewOf?: string): Promi
   }
 }
 
-// What to send: PDFs as they are, photos as web photos (HEIC/TIFF → JPG).
-async function prepareFile(file: File): Promise<File | null> {
-  if (file.size > FILE_MAX) return null;
-  const type = fileContentType(file);
-  if (type === "application/pdf") return file;
-  const photo = await webPhoto(file);
-  if (!photo || photo.type === "image/gif" || photo.type === "image/bmp" || photo.size > FILE_MAX) return null;
-  return photo;
-}
-
-// Files from a picked ZIP (in memory; never more than 1,000 files or 25 MB each).
-function filesFromZip(buf: ArrayBuffer): File[] {
-  const out: File[] = [];
-  const entries = unzipSync(new Uint8Array(buf), {
-    filter: (f) => FILE_EXT.test(f.name) && !/(^|\/)(__MACOSX|\.)/.test(f.name) && f.originalSize <= FILE_MAX && out.length + 1 <= 1000,
-  });
-  for (const [path, bytes] of Object.entries(entries)) {
-    const name = path.split("/").pop() || "document";
-    const file = new File([bytes as BlobPart], name);
-    out.push(new File([file], name, { type: fileContentType(file) }));
-    if (out.length >= 1000) break;
-  }
-  return out;
-}
-
 // ── Reminder days: one picker for the Reminders tab and each document ──
 const PRESET_DAYS = [180, 120, 90, 60, 45, 30, 15, 7, 3, 1, 0];
 const dayLabel = (d: number) => (d === 0 ? "On expiry day" : d === 1 ? "1 day" : `${d} days`);
-const sortDays = (v: number[]) => [...v].sort((a, b) => b - a);
+export const sortDays = (v: number[]) => [...v].sort((a, b) => b - a);
 const sameDays = (a: number[], b: number[]) => a.length === b.length && sortDays(a).every((x, i) => x === sortDays(b)[i]);
 // "90, 60, 30, 7 days before and on expiry day"
-const daysSentence = (v: number[]) => {
+export const daysSentence = (v: number[]) => {
   const d = sortDays(v);
   const nums = d.filter((x) => x > 0);
   const parts = nums.length ? [`${nums.join(", ")} day${nums.length === 1 && nums[0] === 1 ? "" : "s"} before`] : [];
@@ -203,7 +169,7 @@ const daysSentence = (v: number[]) => {
   return parts.join(" and ");
 };
 
-function ReminderDaysPicker({ values, onChange, disabled, testId, className }: {
+export function ReminderDaysPicker({ values, onChange, disabled, testId, className }: {
   values: number[]; onChange: (v: number[]) => void; disabled?: boolean; testId?: string; className?: string;
 }) {
   const options: ComboboxOption[] = Array.from(new Set([...PRESET_DAYS, ...values])).sort((a, b) => b - a)
@@ -257,12 +223,9 @@ export function DocumentsTab({ serviceId, canEdit, summary, reloadSummary }: {
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
-  const [queue, setQueue] = useState<{ done: number; total: number; failed: number } | null>(null);
   const [edit, setEdit] = useState<Item | "new" | null>(null);
   const [renewing, setRenewing] = useState<Item | null>(null);
   const [deleting, setDeleting] = useState<Item | null>(null);
-  const filesInput = useRef<HTMLInputElement>(null);
-  const folderInput = useRef<HTMLInputElement>(null);
   const tier = summary?.tier;
   const defaultDays = summary?.settings.reminderOffsets || [90, 60, 30, 7, 0];
 
@@ -293,106 +256,15 @@ export function DocumentsTab({ serviceId, canEdit, summary, reloadSummary }: {
 
   const refresh = () => { load(); reloadSummary(); };
 
-  // Files from this computer (ZIPs unpacked here).
-  const uploadMany = async (picked: File[]) => {
-    const files: File[] = [];
-    for (const f of picked) {
-      if (/\.zip$/i.test(f.name)) {
-        try { files.push(...filesFromZip(await f.arrayBuffer())); } catch { toast.error(`${f.name} couldn't be opened`); }
-      } else if (FILE_EXT.test(f.name) || f.type === "application/pdf" || f.type.startsWith("image/")) files.push(f);
-    }
-    if (!files.length) { toast.error("No PDF or photo files found"); return; }
-    await runUploads(files.map((f) => ({ name: f.name, get: async () => f })));
-  };
-
-  // Google Drive (Pro): Google's own window; each picked file is downloaded here, then uploaded like any other.
   const pro = isPro(tier);
-  const drivesOn = pro && canEdit;
-  useEffect(() => { if (drivesOn) { preloadGoogleDrive(); preloadMicrosoft(); } }, [drivesOn]);
-  const proOnly = () => toast.info("Picking files from Google Drive, OneDrive or SharePoint is on the Pro plan — upgrade on the Billing tab.");
-  const fromGoogleDrive = async () => {
-    if (!pro) { proOnly(); return; }
-    if (!googleDriveConfigured) { toast.info("Google Drive isn't switched on for this site yet — please try again later."); return; }
-    try {
-      const { picks, accessToken } = await pickFromGoogleDrive();
-      if (!picks.length) return;
-      const errors: string[] = [];
-      const ok = picks.filter((p) => {
-        if (p.sizeBytes > FILE_MAX) { errors.push(`${p.name}: over 25 MB`); return false; }
-        return true;
-      });
-      if (errors.length) toast.error(errors.slice(0, 3).join("\n") + (errors.length > 3 ? `\n…and ${errors.length - 3} more` : ""));
-      if (ok.length) await runUploads(ok.map((p) => ({ name: p.name, get: () => downloadDriveFile(p, accessToken) })));
-    } catch (e) {
-      toast.error(errMsg(e, "Google Drive didn't open — please try again."));
-    }
-  };
-
-  // OneDrive / SharePoint (Pro): Microsoft's own picker window; files downloaded here, then uploaded like any other.
-  const fromMicrosoft = async (kind: MsKind) => {
-    if (!pro) { proOnly(); return; }
-    try {
-      const picks = await pickFromMicrosoft(kind);
-      if (!picks.length) return;
-      const errors: string[] = [];
-      const ok = picks.filter((p) => {
-        if (p.size > FILE_MAX) { errors.push(`${p.name}: over 25 MB`); return false; }
-        return true;
-      });
-      if (errors.length) toast.error(errors.slice(0, 3).join("\n") + (errors.length > 3 ? `\n…and ${errors.length - 3} more` : ""));
-      if (ok.length) await runUploads(ok.map((p) => ({ name: p.name, get: () => downloadMicrosoftFile(p, kind) })));
-    } catch (e) {
-      if (e instanceof MicrosoftPickerError) {
-        if (e.message === "cancelled") return;
-        if (e.retry) toast.info(e.message); else toast.error(e.message);
-        return;
-      }
-      toast.error(errMsg(e, "OneDrive didn't open — please try again."));
-    }
-  };
-
-  // Upload many files, 3 at a time. Stops early when a plan limit is reached.
-  const runUploads = async (sources: { name: string; get: () => Promise<File> }[]) => {
-    let files = sources;
-    if (summary) {
-      const room = Math.min(summary.limits.documents - summary.usage.documents, summary.limits.importsPerMonth - summary.usage.importsThisMonth);
-      if (room <= 0) { toast.error("You've reached your plan's limit — archive documents or upgrade on the Billing tab."); return; }
-      if (files.length > room) {
-        toast.warning(`Only ${room} more document${room === 1 ? "" : "s"} fit your plan — uploading the first ${room}.`);
-        files = files.slice(0, room);
-      }
-    }
-    const state = { done: 0, total: files.length, failed: 0 };
-    setQueue({ ...state });
-    const errors: string[] = [];
-    let stop = false;
-    let next = 0;
-    const worker = async () => {
-      while (!stop && next < files.length) {
-        const src = files[next++];
-        const raw = { name: src.name };
-        try {
-          const file = await prepareFile(await src.get());
-          if (!file) throw new Error(`${raw.name}: not a PDF/photo this browser can open, or over 25 MB`);
-          await uploadOne(serviceId, file);
-        } catch (e) {
-          state.failed++;
-          const m = errMsg(e, `${raw.name} couldn't be uploaded`);
-          errors.push(m.includes(raw.name) ? m : `${raw.name}: ${m}`);
-          if (/limit|plan|trial|payment/i.test(m)) stop = true;
-        }
-        state.done++;
-        setQueue({ ...state });
-      }
-    };
-    await Promise.all([worker(), worker(), worker()]);
-    setQueue(null);
-    const ok = state.done - state.failed;
-    if (ok) toast.success(`${ok} document${ok === 1 ? "" : "s"} added — reading the dates now.`);
-    if (errors.length) toast.error(errors.slice(0, 3).join("\n") + (errors.length > 3 ? `\n…and ${errors.length - 3} more` : ""));
-    setState(""); setPage(1);
-    refresh();
-  };
+  const { queue, menu: uploadMenu, inputs: uploadInputs } = useUploadSources({
+    pro, canEdit, testIdPrefix: "tracker", noun: ["document", "documents"],
+    addedMessage: (n) => `${n} document${n === 1 ? "" : "s"} added — reading the dates now.`,
+    room: () => (summary ? Math.min(summary.limits.documents - summary.usage.documents, summary.limits.importsPerMonth - summary.usage.importsThisMonth) : null),
+    limitMessage: "You've reached your plan's limit — archive documents or upgrade on the Billing tab.",
+    uploadOne: (file) => uploadOne(serviceId, file),
+    onFinished: () => { setState(""); setPage(1); refresh(); },
+  });
 
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     try { await fn(); toast.success(ok); refresh(); } catch (e) { toast.error(errMsg(e, "That didn't work")); }
@@ -447,44 +319,12 @@ export function DocumentsTab({ serviceId, canEdit, summary, reloadSummary }: {
           {canEdit && (
             <>
               <Button size="sm" variant="outline" onClick={() => setEdit("new")} disabled={!!queue} className="gap-1.5" data-testid="tracker-add-manual"><Plus size={13} /> Add by hand</Button>
-              <DropdownMenu>
-                <DropdownMenuTrigger render={<Button size="sm" disabled={!!queue} className="gap-1.5" data-testid="tracker-upload" />}>
-                  {queue ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />} {queue ? `Uploading ${queue.done}/${queue.total}` : "Upload"}
-                  {!queue && <ChevronDown size={13} />}
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-80 max-w-[calc(100vw-2rem)]">
-                  <DropdownMenuItem onClick={() => filesInput.current?.click()} data-testid="tracker-upload-computer">
-                    <Laptop size={14} /> Files or a ZIP from this computer
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => folderInput.current?.click()}>
-                    <FolderUp size={14} /> A folder from this computer
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={fromGoogleDrive} data-testid="tracker-upload-gdrive">
-                    <SiGoogledrive size={14} style={{ color: "#1FA463" }} /> Google Drive
-                    {!pro && <ProChip />}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => fromMicrosoft("work")} data-testid="tracker-upload-ms-work">
-                    <Cloud size={14} style={{ color: "#0078D4" }} /> <span className="min-w-0">OneDrive / SharePoint <span className="text-muted-foreground">(work)</span></span>
-                    {!pro && <ProChip />}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => fromMicrosoft("personal")} data-testid="tracker-upload-ms-personal">
-                    <Cloud size={14} style={{ color: "#0078D4" }} /> <span className="min-w-0">OneDrive <span className="text-muted-foreground">(personal)</span></span>
-                    {!pro && <ProChip />}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              {uploadMenu}
             </>
           )}
         </div>
       }>
-        <input ref={filesInput} type="file" multiple hidden data-testid="tracker-file-input"
-          accept=".pdf,.jpg,.jpeg,.png,.webp,.avif,.heic,.heif,.tif,.tiff,.zip,application/pdf,image/*,application/zip"
-          onChange={(e) => { const f = Array.from(e.target.files || []); e.target.value = ""; if (f.length) uploadMany(f); }} />
-        <input ref={folderInput} type="file" multiple hidden
-          // @ts-expect-error — non-standard attribute every current browser supports for picking a folder
-          webkitdirectory="" directory=""
-          onChange={(e) => { const f = Array.from(e.target.files || []); e.target.value = ""; if (f.length) uploadMany(f); }} />
+        {uploadInputs}
 
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="flex flex-1 flex-wrap gap-1.5">
