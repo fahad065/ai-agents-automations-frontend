@@ -68,7 +68,12 @@ interface Customer {
 }
 
 const isPro = (tier?: string) => tier === "pro" || tier === "custom";
-const unwrap = <T,>(res: { data?: unknown }): T => ((res.data as { data?: T })?.data ?? res.data) as T;
+// Accepts both {data: payload} (wrapped) and a bare payload; a page {data: [...], total} is a payload, not a wrapper.
+const unwrap = <T,>(res: { data?: unknown }): T => {
+  const body = res.data as { data?: unknown } | undefined;
+  if (body && typeof body === "object" && !Array.isArray(body) && "data" in body && !Array.isArray(body.data)) return body.data as T;
+  return body as T;
+};
 export const money = (n: number, cur: string) => `${(Math.round((n || 0) * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`;
 const CURRENCIES = ["AED", "USD", "EUR", "GBP", "SAR", "QAR", "OMR", "KWD", "BHD", "KES", "UGX", "TZS", "NGN", "ZAR", "EGP", "INR", "PKR", "CAD", "AUD"];
 const currencyOptions = (extra?: string): ComboboxOption[] =>

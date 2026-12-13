@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { GoogleAnalytics } from "@next/third-parties/google";
 import { Cookie } from "lucide-react";
 import { useLang } from "@/hooks/use-lang";
@@ -15,6 +16,7 @@ import {
 // GA is only rendered after the visitor accepts analytics cookies.
 export function CookieConsent({ gaId }: { gaId: string }) {
   const { isAr } = useLang();
+  const pathname = usePathname();
   const [consent, setConsent] = useState<ConsentState | null>(null);
   const [ready, setReady] = useState(false);
   const [open, setOpen] = useState(false);
@@ -49,6 +51,10 @@ export function CookieConsent({ gaId }: { gaId: string }) {
       window.location.reload();
     }
   };
+
+  // A customer's private payment page (/pay/<token>) belongs to the business, not to us:
+  // no LogicMate analytics there (the link is private) and no banner over its buttons.
+  if (pathname?.startsWith("/pay/")) return null;
 
   return (
     <>
