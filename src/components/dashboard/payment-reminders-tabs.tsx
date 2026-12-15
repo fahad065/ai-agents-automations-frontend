@@ -1124,7 +1124,8 @@ type Wording = Record<"en" | "ar", Record<string, { subject: string; body: strin
 
 export function PaymentRemindersTab({ serviceId, canEdit, summary, onSaved }: { serviceId: string; canEdit: boolean; summary: PaymentSummary | null; onSaved: () => void }) {
   const [form, setForm] = useState<PaymentSettings | null>(summary?.settings || null);
-  const [saving, setSaving] = useState(false);
+  // Which card's Save is running — each card shows its own spinner.
+  const [saving, setSaving] = useState<"" | "list" | "customers">("");
   useEffect(() => { if (summary && !form) setForm(summary.settings); }, [summary, form]);
   const zones = useMemo<ComboboxOption[]>(() => {
     let list: string[] = [];
@@ -1139,10 +1140,10 @@ export function PaymentRemindersTab({ serviceId, canEdit, summary, onSaved }: { 
   if (!summary || !form) return <div className="p-8 text-center"><Loader2 size={20} className="mx-auto animate-spin text-primary" /></div>;
   const pro = isPro(summary.tier);
 
-  const save = async (patch?: Partial<PaymentSettings>) => {
+  const save = async (patch?: Partial<PaymentSettings>, which: "list" | "customers" = "list") => {
     const next = { ...form, ...patch };
     if (!next.reminderOffsets.length) { toast.error("Pick at least one reminder day"); return; }
-    setSaving(true);
+    setSaving(which);
     try {
       const body: Record<string, unknown> = {
         timezone: next.timezone, reminderHour: next.reminderHour, reminderMinute: next.reminderMinute || 0, reminderOffsets: next.reminderOffsets,
@@ -1153,13 +1154,15 @@ export function PaymentRemindersTab({ serviceId, canEdit, summary, onSaved }: { 
       setForm(s); onSaved();
       toast.success("Reminder settings saved");
     } catch (e) { toast.error(errMsg(e, "Couldn't save")); }
-    setSaving(false);
+    setSaving("");
   };
-  const saveBtn = canEdit ? <Button size="sm" onClick={() => save()} disabled={saving} className="gap-1.5" data-testid="payments-settings-save">{saving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Save</Button> : null;
+  const saveBtn = (which: "list" | "customers", testId: string) => canEdit
+    ? <Button size="sm" onClick={() => save(undefined, which)} disabled={!!saving} className="gap-1.5" data-testid={testId}>{saving === which ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Save</Button>
+    : null;
 
   return (
     <>
-      <Card title="Your reminder list" right={saveBtn}>
+      <Card title="Your reminder list" right={saveBtn("list", "payments-settings-save")}>
         <p className="mb-4 text-xs text-muted-foreground">
           One email to you a day at most (from noreply@logicmate.io), listing invoices coming due and overdue — both money to collect and bills to pay.
           Press <b>Remind</b> on an invoice to send your customer a ready-made message from your own email or WhatsApp.
@@ -1183,7 +1186,7 @@ export function PaymentRemindersTab({ serviceId, canEdit, summary, onSaved }: { 
         </div>
       </Card>
 
-      <Card title="Automatic reminders to your customers" right={pro ? saveBtn : <ProChip />}>
+      <Card title="Automatic reminders to your customers" right={pro ? saveBtn("customers", "payments-customer-settings-save") : <ProChip />}>
         {!pro ? (
           <p className="text-xs text-muted-foreground">On Pro, polite reminder emails go to your customers automatically — before and after each due date, with your business name and how to pay — and they can answer &ldquo;I&apos;ve paid&rdquo; in one click. Upgrade on the Billing tab.</p>
         ) : (
@@ -1196,7 +1199,7 @@ export function PaymentRemindersTab({ serviceId, canEdit, summary, onSaved }: { 
             {summary.businessMissing && <p className="mb-3 rounded-md bg-[#f59e0b]/10 px-3 py-2 text-xs text-[#b45309]">{summary.businessMissing} on the Business details tab first.</p>}
             <label className="mb-4 flex items-center gap-2.5 text-sm text-foreground">
               <Switch checked={form.customerEmails} disabled={!canEdit || !!summary.businessMissing || !summary.senderConfigured} data-testid="payments-customer-emails"
-                onCheckedChange={(v) => { setForm({ ...form, customerEmails: !!v }); save({ customerEmails: !!v }); }} />
+                onCheckedChange={(v) => { setForm({ ...form, customerEmails: !!v }); save({ customerEmails: !!v }, "customers"); }} />
               Send automatic reminders to my customers
             </label>
             {fieldLabel("When (days before / after the due date)")}
