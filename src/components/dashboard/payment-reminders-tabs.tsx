@@ -57,13 +57,13 @@ interface Invoice {
   _id: string; direction: "collect" | "pay"; partyName: string; customerId: string | null; customerEmail: string; customerPhone: string;
   customerOptedOut: boolean; customerBounced: boolean; invoiceNumber: string; currency: string; amount: number; amountPaid: number; balance: number;
   issueDate: string; dueDate: string; daysLeft: number | null; notes: string; status: "needs_review" | "open" | "paid" | "written_off"; state: string;
-  paidAt: string; paidNote: string; hasFile: boolean; fileName: string; reminderOffsets: number[] | null; customerSchedule: number[] | null;
+  paidAt: string; paidNote: string; hasFile: boolean; fileName: string; 
   customerPaused: boolean; customerFinished: boolean; customerAnswer: string; promisedDate: string; customerMessage: string;
   lastCustomerEmailAt: string | null; customerEmailsSent: number; extractionStatus: string; extractionError: string; ambiguous: string[];
   readEmail: string; duplicateOfId: string | null;
 }
 interface Customer {
-  _id: string; name: string; email: string; ccEmail: string; phone: string; language: "en" | "ar"; notes: string; schedule: number[] | null;
+  _id: string; name: string; email: string; ccEmail: string; phone: string; language: "en" | "ar"; notes: string; autoReminders: boolean;
   optedOut: boolean; bounced: boolean; bounceReason: string; lastEmailAt: string | null; openInvoices: number; overdueInvoices: number; owed: Record<string, number>;
 }
 
@@ -537,14 +537,11 @@ export function DaysPicker({ values, onChange, presets, label, min, max, disable
 function InvoiceDialog({ serviceId, inv, summary, defaultDirection, onClose, onSaved }: {
   serviceId: string; inv: Invoice | null; summary: PaymentSummary | null; defaultDirection: "collect" | "pay"; onClose: () => void; onSaved: () => void;
 }) {
-  const pro = isPro(summary?.tier);
   const [f, setF] = useState({
     direction: inv?.direction || defaultDirection, partyName: inv?.partyName || "", customerEmail: inv?.customerEmail || inv?.readEmail || "",
     invoiceNumber: inv?.invoiceNumber || "", currency: inv?.currency || summary?.settings.defaultCurrency || "USD",
     amount: inv?.amount ? String(inv.amount) : "", issueDate: inv?.issueDate || "", dueDate: inv?.dueDate || "", notes: inv?.notes || "",
   });
-  const [ownDays, setOwnDays] = useState<number[] | null>(inv?.reminderOffsets?.length ? inv.reminderOffsets : null);
-  const [ownSchedule, setOwnSchedule] = useState<number[] | null>(inv?.customerSchedule?.length ? inv.customerSchedule : null);
   const [saving, setSaving] = useState(false);
   const review = inv?.status === "needs_review";
   const flag = (k: string) => (review && inv?.ambiguous.includes(k) ? "border-[#f59e0b] ring-1 ring-[#f59e0b]/40" : "");
@@ -555,10 +552,6 @@ function InvoiceDialog({ serviceId, inv, summary, defaultDirection, onClose, onS
     if (confirm && (!Number(f.amount) || !f.dueDate)) { toast.error("Add the amount and the due date"); return; }
     const body: Record<string, unknown> = { ...f, amount: f.amount === "" ? undefined : f.amount };
     if (f.direction !== "collect") delete body.customerEmail;
-    if (pro) {
-      if (ownDays) body.reminderOffsets = ownDays; else if (inv?.reminderOffsets?.length) body.reminderOffsets = null;
-      if (f.direction === "collect") { if (ownSchedule) body.customerSchedule = ownSchedule; else if (inv?.customerSchedule?.length) body.customerSchedule = null; }
-    }
     setSaving(true);
     try {
       if (inv) await api.patch(`/payment-reminders/${serviceId}/invoices/${inv._id}`, { ...body, ...(confirm ? { confirm: true } : {}) });
@@ -606,27 +599,9 @@ function InvoiceDialog({ serviceId, inv, summary, defaultDirection, onClose, onS
           <div>{fieldLabel("Due date *")}<Input type="date" value={f.dueDate} onChange={set("dueDate")} className={flag("dueDate")} data-testid="payments-f-due" /></div>
           <div className="sm:col-span-2">{fieldLabel("Notes (only you see these)")}<Textarea value={f.notes} onChange={set("notes")} maxLength={2000} rows={2} /></div>
         </div>
-        <div className="mt-1 rounded-lg border px-3 py-3">
-          <p className="mb-2 text-xs font-semibold text-foreground">Reminders for this invoice {!pro && <span className="ml-1 text-[11px] font-normal text-muted-foreground">(own days: Pro)</span>}</p>
-          {pro ? (
-            <>
-              <label className="mb-2 flex items-center gap-2 text-xs text-foreground">
-                <Switch checked={!!ownDays} onCheckedChange={(v) => setOwnDays(v ? summary?.settings.reminderOffsets || [7, 3, 0] : null)} /> My own reminder days for me
-              </label>
-              {ownDays && <DaysPicker values={ownDays} onChange={setOwnDays} presets={OWNER_PRESETS} label={ownerLabel} min={0} max={365} desc testId="payments-f-owndays" />}
-              {f.direction === "collect" && (
-                <>
-                  <label className="mt-3 mb-2 flex items-center gap-2 text-xs text-foreground">
-                    <Switch checked={!!ownSchedule} onCheckedChange={(v) => setOwnSchedule(v ? summary?.settings.customerSchedule || [-3, 0, 3, 7, 14, 30] : null)} /> Its own schedule for emails to the customer
-                  </label>
-                  {ownSchedule && <DaysPicker values={ownSchedule} onChange={setOwnSchedule} presets={SCHEDULE_PRESETS} label={scheduleLabel} min={-30} max={120} />}
-                </>
-              )}
-            </>
-          ) : (
-            <p className="text-[11px] text-muted-foreground">Uses the days on the Reminders tab.</p>
-          )}
-        </div>
+        <p className="text-[11px] text-muted-foreground">
+          Reminders follow the days on the Reminders tab. To stop them for this invoice, use <b>Pause reminders</b> in its menu.
+        </p>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           {review ? (
@@ -864,6 +839,7 @@ export function CustomersTab({ serviceId, canEdit, summary }: { serviceId: strin
                     <p className="min-w-0 truncate text-[13px] font-semibold text-foreground">{c.name}</p>
                     {c.language === "ar" && <span className="rounded bg-muted px-1.5 text-[10px] font-semibold whitespace-nowrap text-muted-foreground">العربية</span>}
                     {c.optedOut && <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-muted-foreground">Unsubscribed</span>}
+                    {pro && c.autoReminders === false && !c.optedOut && <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-muted-foreground" data-testid="payments-c-auto-off">Reminders off</span>}
                     {c.bounced && <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-destructive" title={c.bounceReason}>Email bounced</span>}
                   </div>
                   <p className="mt-0.5 text-[11px] break-words text-muted-foreground">{[c.email || "no email", c.phone].filter(Boolean).join(" · ")}</p>
@@ -919,14 +895,14 @@ function CustomerDialog({ serviceId, c, pro, defaults, onClose, onSaved }: {
   serviceId: string; c: Customer | null; pro: boolean; defaults?: PaymentSettings; onClose: () => void; onSaved: () => void;
 }) {
   const [f, setF] = useState({ name: c?.name || "", email: c?.email || "", ccEmail: c?.ccEmail || "", phone: c?.phone || "", language: c?.language || defaults?.defaultLanguage || "en", notes: c?.notes || "" });
-  const [schedule, setSchedule] = useState<number[] | null>(c?.schedule?.length ? c.schedule : null);
+  const [auto, setAuto] = useState(c ? c.autoReminders !== false : true);
   const [resub, setResub] = useState(false);
   const [saving, setSaving] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF((s) => ({ ...s, [k]: e.target.value }));
   const save = async () => {
     if (!f.name.trim()) { toast.error("Give the customer a name"); return; }
     const body: Record<string, unknown> = { ...f };
-    if (pro) body.schedule = schedule;
+    if (pro) body.autoReminders = auto;
     if (resub) body.resubscribe = true;
     setSaving(true);
     try {
@@ -948,10 +924,11 @@ function CustomerDialog({ serviceId, c, pro, defaults, onClose, onSaved }: {
           <div className="sm:col-span-2">{fieldLabel("Notes")}<Textarea value={f.notes} onChange={set("notes")} rows={2} maxLength={1000} /></div>
         </div>
         {pro && (
-          <div className="rounded-lg border px-3 py-3">
-            <label className="mb-2 flex items-center gap-2 text-xs text-foreground"><Switch checked={!!schedule} onCheckedChange={(v) => setSchedule(v ? defaults?.customerSchedule || [-3, 0, 3, 7, 14, 30] : null)} /> Own schedule for this customer&apos;s reminder emails</label>
-            {schedule && <DaysPicker values={schedule} onChange={setSchedule} presets={SCHEDULE_PRESETS} label={scheduleLabel} min={-30} max={120} />}
-          </div>
+          <label className="flex items-start gap-2.5 rounded-lg border px-3 py-3 text-xs text-foreground">
+            <Switch checked={auto} onCheckedChange={(v) => setAuto(!!v)} data-testid="payments-c-auto" />
+            <span><b>Send automatic reminders to this customer</b><br />
+              <span className="text-muted-foreground">Uses the schedule on the Reminders tab. Switch off for a customer you never want chased — you can still press Send now.</span></span>
+          </label>
         )}
         {c?.optedOut && (
           <label className="flex items-start gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-foreground">
@@ -1147,9 +1124,9 @@ export function PaymentRemindersTab({ serviceId, canEdit, summary, onSaved }: { 
     try {
       const body: Record<string, unknown> = {
         timezone: next.timezone, reminderHour: next.reminderHour, reminderMinute: next.reminderMinute || 0, reminderOffsets: next.reminderOffsets,
-        overdueWeekly: next.overdueWeekly, weeklySummary: next.weeklySummary, workingDays: next.workingDays, defaultCurrency: next.defaultCurrency, defaultLanguage: next.defaultLanguage,
+        weeklySummary: next.weeklySummary, workingDays: next.workingDays, defaultCurrency: next.defaultCurrency, defaultLanguage: next.defaultLanguage,
       };
-      if (pro) Object.assign(body, { monthlyReport: next.monthlyReport, customerEmails: next.customerEmails, customerSchedule: next.customerSchedule });
+      if (pro) Object.assign(body, { customerEmails: next.customerEmails, customerSchedule: next.customerSchedule });
       const s = unwrap<PaymentSettings>(await api.patch(`/payment-reminders/${serviceId}/settings`, body));
       setForm(s); onSaved();
       toast.success("Reminder settings saved");
@@ -1162,7 +1139,7 @@ export function PaymentRemindersTab({ serviceId, canEdit, summary, onSaved }: { 
 
   return (
     <>
-      <Card title="Your reminder list" right={saveBtn("list", "payments-settings-save")}>
+      <Card title="1. Reminders to you" right={saveBtn("list", "payments-settings-save")}>
         <p className="mb-4 text-xs text-muted-foreground">
           One email to you a day at most (from noreply@logicmate.io), listing invoices coming due and overdue — both money to collect and bills to pay.
           Press <b>Remind</b> on an invoice to send your customer a ready-made message from your own email or WhatsApp.
@@ -1180,13 +1157,12 @@ export function PaymentRemindersTab({ serviceId, canEdit, summary, onSaved }: { 
         {fieldLabel("Remind me this many days before each due date (up to 8)")}
         <DaysPicker values={form.reminderOffsets} onChange={(v) => setForm({ ...form, reminderOffsets: v })} presets={OWNER_PRESETS} label={ownerLabel} min={0} max={365} desc disabled={!canEdit} testId="payments-owner-days" />
         <div className="mt-4 flex flex-col gap-3 border-t pt-4">
-          <label className="flex items-center gap-2.5 text-sm text-foreground"><Switch checked={form.overdueWeekly} onCheckedChange={(v) => setForm({ ...form, overdueWeekly: !!v })} disabled={!canEdit} /> Keep reminding me weekly about overdue invoices</label>
           <label className="flex items-center gap-2.5 text-sm text-foreground"><Switch checked={form.weeklySummary} onCheckedChange={(v) => setForm({ ...form, weeklySummary: !!v })} disabled={!canEdit} /> Weekly summary on the first working day</label>
-          <label className={cn("flex items-center gap-2.5 text-sm", pro ? "text-foreground" : "text-muted-foreground")}><Switch checked={pro && form.monthlyReport} onCheckedChange={(v) => setForm({ ...form, monthlyReport: !!v })} disabled={!canEdit || !pro} /> Monthly report on the 1st {!pro && <span className="text-[11px]">(Pro)</span>}</label>
+          <p className="text-[11px] text-muted-foreground">Overdue invoices are listed again every week until they&apos;re paid.{pro ? " You also get a monthly report on the 1st." : ""}</p>
         </div>
       </Card>
 
-      <Card title="Automatic reminders to your customers" right={pro ? saveBtn("customers", "payments-customer-settings-save") : <ProChip />}>
+      <Card title="2. Reminders to your customers" right={pro ? saveBtn("customers", "payments-customer-settings-save") : <ProChip />}>
         {!pro ? (
           <p className="text-xs text-muted-foreground">On Pro, polite reminder emails go to your customers automatically — before and after each due date, with your business name and how to pay — and they can answer &ldquo;I&apos;ve paid&rdquo; in one click. Upgrade on the Billing tab.</p>
         ) : (
@@ -1204,7 +1180,7 @@ export function PaymentRemindersTab({ serviceId, canEdit, summary, onSaved }: { 
             </label>
             {fieldLabel("When (days before / after the due date)")}
             <DaysPicker values={form.customerSchedule} onChange={(v) => setForm({ ...form, customerSchedule: v })} presets={SCHEDULE_PRESETS} label={scheduleLabel} min={-30} max={120} disabled={!canEdit} testId="payments-customer-schedule" />
-            <p className="mt-1 text-[11px] text-muted-foreground">After the last one, automatic emails stop for that invoice and you&apos;re told. A customer or invoice can have its own days.</p>
+            <p className="mt-1 text-[11px] text-muted-foreground">One schedule for every customer. After the last one, automatic emails stop for that invoice and you&apos;re told. To skip a customer, switch reminders off on that customer; to stop one invoice, use <b>Pause reminders</b> in its menu.</p>
             <div className="mt-3 max-w-xs">{fieldLabel("Default language for new customers")}
               <Combobox value={form.defaultLanguage} onChange={(v) => setForm({ ...form, defaultLanguage: (v as "en" | "ar") || "en" })} options={[{ value: "en", label: "English" }, { value: "ar", label: "العربية (Arabic)" }]} disabled={!canEdit} /></div>
           </>
@@ -1295,7 +1271,8 @@ export function BusinessTab({ serviceId, canEdit, summary, onSaved }: { serviceI
       <p className="mb-4 text-xs text-muted-foreground">Shown to your customers in reminder messages and on their payment page. LogicMate never handles the money — customers pay you directly.</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>{fieldLabel("Business name *")}<Input value={f.businessName} onChange={set("businessName")} maxLength={120} disabled={!canEdit} data-testid="payments-b-name" /></div>
-        <div>{fieldLabel("Reply-to email * (customers' replies go here)")}<Input type="email" value={f.replyToEmail} onChange={set("replyToEmail")} maxLength={254} disabled={!canEdit} data-testid="payments-b-reply" /></div>
+        <div>{fieldLabel("Reply-to email * (customers' replies go here)")}<Input type="email" value={f.replyToEmail} onChange={set("replyToEmail")} maxLength={254} disabled={!canEdit} placeholder="accounts@yourcompany.com" data-testid="payments-b-reply" />
+          <p className="mt-1 text-[11px] text-muted-foreground">An inbox you read — yours or your accounts team&apos;s. Not a LogicMate address.</p></div>
         <div className="sm:col-span-2">{fieldLabel("Address (shown in the email footer)")}<Input value={f.address} onChange={set("address")} maxLength={300} disabled={!canEdit} /></div>
         <div className="sm:col-span-2">{fieldLabel("Bank transfer details")}<Textarea value={f.bankDetails} onChange={set("bankDetails")} rows={4} maxLength={1000} disabled={!canEdit} placeholder={"Bank: …\nAccount name: …\nIBAN: …\nSWIFT: …"} data-testid="payments-b-bank" /></div>
         <div>{fieldLabel("Payment link (https://…)")}<Input value={f.paymentLink} onChange={set("paymentLink")} maxLength={500} disabled={!canEdit} placeholder="Stripe, PayTabs, Telr, PayPal…" /></div>
