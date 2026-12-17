@@ -388,6 +388,10 @@ export function MyModulesPage() {
     const tracker = module.pipelineType === "document_tracker" || module.pipelineType === "payment_reminders";
     const r = module.trackerReminder;
     const place = r?.timezone ? r.timezone.split("/").pop()!.replace(/_/g, " ") : "";
+    // Appointment reminders: no AI, no runs — only its morning email time.
+    if (module.pipelineType === "appointment_reminders") {
+      return [{ label: place ? `Morning email (${place})` : "Morning email", value: r ? clock(r.hour, r.minute) : "—", testId: "card-reminders" }];
+    }
     return [
       { label: tracker ? "Files read" : "Runs", value: String(module.usage?.runs ?? module.totalRuns ?? 0), testId: "card-runs" },
       { label: "AI cost", value: fmtCost(module.usage?.cost ?? module.totalCost ?? 0), testId: "card-cost" },
@@ -435,7 +439,7 @@ export function MyModulesPage() {
   });
   const moduleCards: CardModel[] = filtered.map((m) => {
     const svc = m.moduleId;
-    const tracker = m.pipelineType === "document_tracker" || m.pipelineType === "payment_reminders";
+    const tracker = m.pipelineType === "document_tracker" || m.pipelineType === "payment_reminders" || m.pipelineType === "appointment_reminders";
     const running = ["active", "trial"].includes(m.status);
     let line = billingLine({ status: m.status, trialEnd: m.trialEndDate, next: m.nextRenewalDate, fee: m.plan?.monthlyFee, currency: m.plan?.currency, free: m.isFreeForever });
     if (m.status === "paused") line = { text: tracker ? "Paused — no reminders are sent until you resume" : "Paused — resume any time", tone: "mute" };

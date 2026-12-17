@@ -13,7 +13,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
-  ArrowLeft, Bell, Building2, CheckCircle2, ChevronDown, ChevronRight, CreditCard, ExternalLink, FileSpreadsheet, FileText, Info,
+  ArrowLeft, Bell, Building2, CalendarDays, CalendarPlus, CheckCircle2, ChevronDown, ChevronRight, CreditCard, ExternalLink, FileSpreadsheet, FileText, Info, ListOrdered,
   Loader2, Pause, Play, Receipt, RefreshCw, Save, Settings2, Terminal, Trash2, Users, XCircle,
 } from "lucide-react";
 import { api } from "@/lib/api";
@@ -33,6 +33,9 @@ import { SubscriptionBillingTab } from "./subscription-billing-tab";
 import { ApiKeyDialog, PROVIDERS } from "./api-key-dialog";
 import { DocumentsTab, ImportTab, RemindersTab, TrackerCustomLimitsCard, useTrackerSummary } from "./document-tracker-tabs";
 import { BusinessTab, CustomersTab, InvoicesTab, PaymentImportTab, PaymentRemindersTab, PaymentsCustomLimitsCard, usePaymentSummary } from "./payment-reminders-tabs";
+import {
+  AppointmentsTab, ApptBusinessTab, ApptCustomLimitsCard, ApptImportTab, ApptRemindersTab, CalendarsTab, ClientsTab, WaitlistTab, useApptSummary,
+} from "./appointment-reminders-tabs";
 
 interface ServiceRow {
   _id: string;
@@ -77,7 +80,8 @@ interface Run {
   logs?: string[];
 }
 
-type TabKey = "overview" | "settings" | "runs" | "billing" | "documents" | "import" | "reminders" | "invoices" | "customers" | "business";
+type TabKey = "overview" | "settings" | "runs" | "billing" | "documents" | "import" | "reminders" | "invoices" | "customers" | "business"
+  | "appointments" | "clients" | "waitlist" | "calendars";
 type TabDef = { key: TabKey; label: string; icon: typeof Info };
 const TABS: TabDef[] = [
   { key: "overview", label: "Overview", icon: Info },
@@ -105,7 +109,19 @@ const PAYMENTS_TABS: TabDef[] = [
   { key: "runs", label: "File reading", icon: Terminal },
   { key: "billing", label: "Billing", icon: CreditCard },
 ];
-const ALL_KEYS = new Set<string>([...TABS, ...TRACKER_TABS, ...PAYMENTS_TABS].map((t) => t.key));
+// Appointment Reminders & Waitlist: works on its own, no AI (no File reading tab).
+const APPT_TABS: TabDef[] = [
+  { key: "overview", label: "Overview", icon: Info },
+  { key: "appointments", label: "Appointments", icon: CalendarDays },
+  { key: "clients", label: "Clients", icon: Users },
+  { key: "waitlist", label: "Waitlist", icon: ListOrdered },
+  { key: "calendars", label: "Calendars", icon: CalendarPlus },
+  { key: "import", label: "Import", icon: FileSpreadsheet },
+  { key: "reminders", label: "Reminders", icon: Bell },
+  { key: "business", label: "Business details", icon: Building2 },
+  { key: "billing", label: "Billing", icon: CreditCard },
+];
+const ALL_KEYS = new Set<string>([...TABS, ...TRACKER_TABS, ...PAYMENTS_TABS, ...APPT_TABS].map((t) => t.key));
 
 const STATUS_PILL: Record<string, string> = {
   active: "bg-[#22c55e]/10 text-[#22c55e]",
@@ -210,8 +226,9 @@ export function ServiceDetailPage({ id }: { id: string }) {
 
   const isTracker = svc?.pipelineType === "document_tracker";
   const isPayments = svc?.pipelineType === "payment_reminders";
-  const worksAlone = isTracker || isPayments;
-  const tabs = isTracker ? TRACKER_TABS : isPayments ? PAYMENTS_TABS : TABS;
+  const isAppts = svc?.pipelineType === "appointment_reminders";
+  const worksAlone = isTracker || isPayments || isAppts;
+  const tabs = isTracker ? TRACKER_TABS : isPayments ? PAYMENTS_TABS : isAppts ? APPT_TABS : TABS;
   const activeTab: TabKey = tabs.some((t) => t.key === tab) ? tab : "overview";
 
   if (loading) return <div className="p-15 text-center"><Loader2 size={24} className="mx-auto animate-spin text-primary" /></div>;
@@ -270,12 +287,16 @@ export function ServiceDetailPage({ id }: { id: string }) {
           {isPayments && ["invoices", "customers", "import", "reminders", "business"].includes(activeTab) && (
             <PaymentTabs tab={activeTab} serviceId={id} canEdit={isOwner || isAdmin} />
           )}
+          {isAppts && ["appointments", "clients", "waitlist", "calendars", "import", "reminders", "business"].includes(activeTab) && (
+            <ApptTabs tab={activeTab} serviceId={id} canEdit={isOwner || isAdmin} />
+          )}
           {activeTab === "settings" && <SettingsTab svc={svc} canEdit={isOwner} onSaved={setSvc} />}
           {activeTab === "runs" && <RunsTab serviceId={id} trackerSid={isTracker ? id : undefined} paymentsSid={isPayments ? id : undefined} canRun={isOwner && !worksAlone} starting={starting} onRun={runNow}
             intro={isTracker ? "Each uploaded file is read once with your own AI key. Failed reads can be retried from the document's menu."
               : isPayments ? "Each uploaded invoice is read once with your own AI key. Failed reads can be retried from the invoice's menu." : undefined} />}
           {activeTab === "billing" && isTracker && isAdmin && <TrackerCustomLimitsCard serviceId={id} />}
           {activeTab === "billing" && isPayments && isAdmin && <PaymentsCustomLimitsCard serviceId={id} />}
+          {activeTab === "billing" && isAppts && isAdmin && <ApptCustomLimitsCard serviceId={id} />}
           {activeTab === "billing" && (
             <SubscriptionBillingTab basePath={`/userservices/${id}`} pricingMethod="patch" isAdmin={isAdmin}
               upgradeBlurb="Pro raises your limits and adds the extra features listed on this service's page." />
@@ -324,12 +345,14 @@ function OverviewTab({ svc, isOwner, canRun, starting, onRun, onTogglePause, onD
   };
 
   const isTrackerSvc = svc.pipelineType === "document_tracker" || svc.pipelineType === "payment_reminders";
-  const stats: { label: string; value: string; testId?: string }[] = [
+  const noAi = svc.pipelineType === "appointment_reminders";
+  const allStats: { label: string; value: string; testId?: string }[] = [
     { label: trialDays !== null ? "Trial left" : "Next payment", value: svc.isFreeForever ? "Free" : trialDays !== null ? `${trialDays} day${trialDays === 1 ? "" : "s"}` : fmtDate(svc.nextRenewalDate) },
     { label: isTrackerSvc ? "Files read" : "Runs", value: String(svc.usage?.runs ?? svc.totalRuns ?? 0), testId: "runs-count" },
     { label: "AI cost (your key)", value: fmtCost(svc.usage?.cost ?? svc.totalCost ?? 0), testId: "ai-cost-total" },
     { label: "AI cost this month", value: fmtCost(svc.usage?.costThisMonth ?? 0), testId: "ai-cost-month" },
   ];
+  const stats = noAi ? allStats.slice(0, 1) : allStats;
 
   return (
     <>
@@ -342,12 +365,12 @@ function OverviewTab({ svc, isOwner, canRun, starting, onRun, onTogglePause, onD
         ))}
       </div>
 
-      <p className="-mt-2 mb-4 text-[11px] text-muted-foreground" data-testid="ai-cost-note">
+      {!noAi && <p className="-mt-2 mb-4 text-[11px] text-muted-foreground" data-testid="ai-cost-note">
         AI cost is an estimate: each {isTrackerSvc ? "file read" : "run"} reports the tokens it used, priced at the provider&apos;s list price.
         It&apos;s charged to your own AI key — your provider&apos;s billing page shows the exact amount.
         {svc.usage?.runs ? ` ${svc.usage.runsThisMonth} this month${svc.usage.failed ? `, ${svc.usage.failed} failed (a read refused before the AI call costs nothing)` : ""}.` : ""}
         {svc.lastRunAt ? ` Last ${isTrackerSvc ? "read" : "run"}: ${fmtTime(svc.lastRunAt)}.` : ""}
-      </p>
+      </p>}
 
       <Card title="Service">
         <div className="mb-4">
@@ -370,7 +393,7 @@ function OverviewTab({ svc, isOwner, canRun, starting, onRun, onTogglePause, onD
         ) : null}
       </Card>
 
-      <AiKeyCard svc={svc} canEdit={isOwner} onSaved={onRename} />
+      {!noAi && <AiKeyCard svc={svc} canEdit={isOwner} onSaved={onRename} />}
 
       {isOwner && (
         <Card title="Actions">
@@ -733,6 +756,27 @@ function PaymentTabs({ tab, serviceId, canEdit }: { tab: TabKey; serviceId: stri
   if (tab === "import") return <PaymentImportTab serviceId={serviceId} canEdit={canEdit} summary={summary} onImported={reload} />;
   if (tab === "business") return <BusinessTab serviceId={serviceId} canEdit={canEdit} summary={summary} onSaved={reload} />;
   return <PaymentRemindersTab serviceId={serviceId} canEdit={canEdit} summary={summary} onSaved={reload} />;
+}
+
+// ── Appointment Reminders & Waitlist tabs (one shared summary) ──
+function ApptTabs({ tab, serviceId, canEdit }: { tab: TabKey; serviceId: string; canEdit: boolean }) {
+  const { summary, reload } = useApptSummary(serviceId);
+  const tzDone = useRef(false);
+  // First visit: the browser's time zone, so reminders use local time.
+  useEffect(() => {
+    if (!summary || summary.timezoneSet || !canEdit || tzDone.current) return;
+    tzDone.current = true;
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!tz) return;
+    api.patch(`/appointment-reminders/${serviceId}/settings`, { timezone: tz }).then(() => reload()).catch(() => undefined);
+  }, [summary, canEdit, serviceId, reload]);
+  if (tab === "appointments") return <AppointmentsTab serviceId={serviceId} canEdit={canEdit} summary={summary} reloadSummary={reload} />;
+  if (tab === "clients") return <ClientsTab serviceId={serviceId} canEdit={canEdit} summary={summary} />;
+  if (tab === "waitlist") return <WaitlistTab serviceId={serviceId} canEdit={canEdit} summary={summary} reloadSummary={reload} />;
+  if (tab === "calendars") return <CalendarsTab serviceId={serviceId} canEdit={canEdit} summary={summary} reloadSummary={reload} />;
+  if (tab === "import") return <ApptImportTab serviceId={serviceId} canEdit={canEdit} onImported={reload} />;
+  if (tab === "business") return <ApptBusinessTab serviceId={serviceId} canEdit={canEdit} summary={summary} onSaved={reload} />;
+  return <ApptRemindersTab serviceId={serviceId} canEdit={canEdit} summary={summary} onSaved={reload} />;
 }
 
 // ── Which AI key this service uses ──────────────────────────

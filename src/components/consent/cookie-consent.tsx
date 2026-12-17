@@ -52,9 +52,9 @@ export function CookieConsent({ gaId }: { gaId: string }) {
     }
   };
 
-  // A customer's private payment page (/pay/<token>) belongs to the business, not to us:
+  // A customer's private payment or appointment page (/pay/<token>, /a/<token>) belongs to the business, not to us:
   // no LogicMate analytics there (the link is private) and no banner over its buttons.
-  if (pathname?.startsWith("/pay/")) return null;
+  if (pathname?.startsWith("/pay/") || pathname?.startsWith("/a/")) return null;
 
   return (
     <>

@@ -86,7 +86,7 @@ interface Module {
 
 // Pipeline Type = the job_type the Python job service runs for this service
 // (logicmate-python-services/jobs/). Add a type here when its job is built.
-const PIPELINE_TYPES = ["document_tracker", "payment_reminders", "selftest"];
+const PIPELINE_TYPES = ["document_tracker", "payment_reminders", "appointment_reminders", "selftest"];
 
 
 // Exact API Keys provider ids — the backend sends the customer's own key for
